@@ -77,7 +77,7 @@ It runs the compiled C engine natively through OpenGL and SDL3 (not an emulator)
 2. Extract the entire archive into its own folder—keep `OpenConfluence.exe`, `SDL3.dll`, `brokers.txt`, `masters.txt`, and `config.toml` together.
 3. Optional checksum verification in PowerShell:
    ```powershell
-   Get-FileHash .\OpenConfluence-v0.3.2-windows-x86.zip -Algorithm SHA256
+   Get-FileHash .\OpenConfluence-v0.3.3-windows-x86.zip -Algorithm SHA256
    ```
 4. Launch `OpenConfluence.exe` and follow the on-screen **Launchpad / Content Setup** prompts for the games you own.
 

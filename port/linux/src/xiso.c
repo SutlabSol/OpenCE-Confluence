@@ -54,6 +54,9 @@ left) and given the name maps only when every file is complete.
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 /* (images are larger than 4 GB; Windows has neither flag) */
 #ifndef O_LARGEFILE
@@ -740,6 +743,13 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	}
 	if (!has_loading)
 		xiso_write_loading_picture(&image, &xbe, partial_path, file_path, XISO_MAXIMUM_PATH);
+	/* port: Windows rename() fails when maps_path already exists even if empty;
+	   rmdir only removes an empty directory and leaves populated folders untouched */
+#ifdef _WIN32
+	_rmdir(maps_path);
+#else
+	rmdir(maps_path);
+#endif
 	if (rename(partial_path, maps_path) != 0)
 	{
 		xiso_error(error, error_size, "Could not create %s.", maps_path);

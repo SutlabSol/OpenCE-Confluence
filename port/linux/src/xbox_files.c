@@ -30,6 +30,9 @@ matched case-insensitively, like the Xbox's FATX volumes.
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <direct.h>
+#endif
 
 /* ---------- paths */
 
@@ -102,7 +105,6 @@ static void ensure_game_maps_subfolders(const char *root)
 {
 	static const char *const subfolders[] = {
 		"custom_maps",
-		"maps",
 		"spv3_maps",
 		"stubbs_maps"
 	};
@@ -125,13 +127,43 @@ static void ensure_game_maps_subfolders(const char *root)
 	}
 }
 
-/* whether directory has a maps folder, in any case */
+static BOOL directory_has_entries(const char *path)
+{
+	void *dir = posix_directory_open(path);
+	char name[260];
+	BOOL any;
+
+	if (!dir)
+		return FALSE;
+	any = posix_directory_next(dir, name, sizeof(name)) != 0;
+	posix_directory_close(dir);
+	return any;
+}
+
+/* whether directory has a non-empty maps folder, in any case */
 static BOOL has_maps(const char *directory)
 {
 	char on_disk[256];
+	char maps_path[MAX_PATH];
+	size_t len;
 
-	return directory_exists(directory) &&
-		posix_find_entry_case_insensitive(directory, "maps", on_disk, sizeof(on_disk));
+	if (!directory || !directory[0] || !directory_exists(directory) ||
+		!posix_find_entry_case_insensitive(directory, "maps", on_disk, sizeof(on_disk)))
+	{
+		return FALSE;
+	}
+	if (strcmp(directory, ".") == 0)
+	{
+		snprintf(maps_path, sizeof(maps_path), "%s", on_disk);
+	}
+	else
+	{
+		len = strlen(directory);
+		snprintf(maps_path, sizeof(maps_path),
+			(directory[len - 1] == '/' || directory[len - 1] == '\\') ? "%s%s" : "%s/%s",
+			directory, on_disk);
+	}
+	return directory_exists(maps_path) && directory_has_entries(maps_path);
 }
 
 /* port: whether <directory>/Game Maps exists */
@@ -164,6 +196,44 @@ static void trim_separators(char *path)
 		path[strlen(path) - 1] = '\0';
 }
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* port: recover maps stranded in maps.partial/ when an empty maps/ folder blocked rename() */
+static void recover_partial_maps(const char *root)
+{
+	char partial[MAX_PATH];
+	char maps_dir[MAX_PATH];
+	char ui_name[256];
+	size_t len;
+
+	if (!root || !root[0] || has_maps(root))
+		return;
+	if (strcmp(root, ".") == 0)
+	{
+		snprintf(partial, sizeof(partial), "maps.partial");
+		snprintf(maps_dir, sizeof(maps_dir), "maps");
+	}
+	else
+	{
+		len = strlen(root);
+		while (len > 1 && (root[len - 1] == '/' || root[len - 1] == '\\'))
+			len--;
+		snprintf(partial, sizeof(partial), "%.*s/maps.partial", (int)len, root);
+		snprintf(maps_dir, sizeof(maps_dir), "%.*s/maps", (int)len, root);
+	}
+	if (directory_exists(partial) &&
+		posix_find_entry_case_insensitive(partial, "ui.map", ui_name, sizeof(ui_name)))
+	{
+#ifdef _WIN32
+		_rmdir(maps_dir);
+#else
+		rmdir(maps_dir);
+#endif
+		if (rename(partial, maps_dir) == 0)
+			platform_log("recovered extracted maps from %s", partial);
+	}
+}
+#endif
+
 const char *platform_data_root(void)
 {
 	static char root[MAX_PATH];
@@ -172,6 +242,7 @@ const char *platform_data_root(void)
 	{
 		const char *environment = config_string("paths.data");
 		char gm_root[MAX_PATH];
+		char executable_directory[MAX_PATH] = "";
 
 		if (*environment)
 		{
@@ -199,7 +270,6 @@ const char *platform_data_root(void)
 		else
 		{
 			char executable[MAX_PATH];
-			char executable_directory[MAX_PATH] = "";
 			ssize_t length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);
 
 			if (length > 0)
@@ -250,23 +320,29 @@ const char *platform_data_root(void)
 						snprintf(root, sizeof(root), "%s", executable);
 				}
 			}
+		}
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
-			/* (a dedicated server asks nobody: it says what is missing and
-			stops, server_mode.c) */
-			if (!has_maps(root) && !halo_server_mode())
+		recover_partial_maps(root);
+		if (!has_maps(root) && !halo_server_mode())
+		{
+			if (!*environment && !is_game_maps_root(root))
 			{
 				if (executable_directory[0])
 					snprintf(root, sizeof(root), "%s/Game Maps", executable_directory);
 				else
 					snprintf(root, sizeof(root), "Game Maps");
-				ensure_game_maps_subfolders(root);
-				if (platform_offer_game_data(root) && has_maps(root))
-					ensure_game_maps_subfolders(root);
 			}
-#endif
+			if (is_game_maps_root(root))
+				ensure_game_maps_subfolders(root);
+			recover_partial_maps(root);
 			if (!has_maps(root))
-				platform_log("no maps/ folder found; set paths.data in config.toml to the folder that holds maps/");
+				platform_offer_game_data(root);
+			if (is_game_maps_root(root))
+				ensure_game_maps_subfolders(root);
 		}
+#endif
+		if (!has_maps(root))
+			platform_log("no maps/ folder found; set paths.data in config.toml to the folder that holds maps/");
 		trim_separators(root);
 		platform_log("data root: %s (the game's log: debug.txt there)", root);
 	}
