@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OpenCE Confluence Launchpad, Content Setup, SPV3 Extractor & Exit Modal -->
+<menus>
+	<!-- Dynamic Launchpad art specs (generated at runtime by launchpad_art.c) -->
+	<bitmap name="launchpad/header">
+		<frame png="launchpad:header" width="460" height="54"/>
+	</bitmap>
+	<bitmap name="launchpad/haloce">
+		<frame png="launchpad:haloce_0" width="526" height="120"/>
+		<frame png="launchpad:haloce_1" width="526" height="120"/>
+	</bitmap>
+	<bitmap name="launchpad/spv3">
+		<frame png="launchpad:spv3_0" width="526" height="120"/>
+		<frame png="launchpad:spv3_1" width="526" height="120"/>
+	</bitmap>
+	<bitmap name="launchpad/stubbs">
+		<frame png="launchpad:stubbs_0" width="526" height="120"/>
+		<frame png="launchpad:stubbs_1" width="526" height="120"/>
+	</bitmap>
+	<bitmap name="launchpad/btn_setup">
+		<frame png="launchpad:btn_setup_0" width="144" height="26"/>
+		<frame png="launchpad:btn_setup_1" width="144" height="26"/>
+	</bitmap>
+	<bitmap name="launchpad/btn_quit">
+		<frame png="launchpad:btn_quit_0" width="144" height="26"/>
+		<frame png="launchpad:btn_quit_1" width="144" height="26"/>
+	</bitmap>
+	<bitmap name="launchpad/footer">
+		<frame png="launchpad:footer" width="480" height="18"/>
+	</bitmap>
+
+	<!-- Launchpad Root Screen (renders cleanly over ui.map animated Halo Ring backdrop) -->
+	<widget name="main_menu/launchpad/screen" width="640" height="480" flags="pass_unhandled_to_focused_child">
+		<on event="created" run="main menu intialize" label="ring_loop"/>
+		<on event="b" open="main_menu/quit_select/quit_screen"/>
+		<on event="back" open="main_menu/quit_select/quit_screen"/>
+		<child widget="main_menu/launchpad/header" x="90" y="4"/>
+		<child widget="main_menu/launchpad/list"/>
+		<child widget="main_menu/launchpad/footer" x="80" y="454"/>
+	</widget>
+	<widget name="main_menu/launchpad/header" controller="1" width="460" height="54" bitmap="launchpad/header">
+	</widget>
+	<widget name="main_menu/launchpad/footer" controller="1" width="480" height="18" bitmap="launchpad/footer">
+	</widget>
+	<widget name="main_menu/launchpad/list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<data input="port launchpad update"/>
+		<child widget="main_menu/launchpad/card_haloce" x="57" y="58"/>
+		<child widget="main_menu/launchpad/card_spv3" x="57" y="176"/>
+		<child widget="main_menu/launchpad/card_stubbs" x="57" y="294"/>
+		<child widget="main_menu/launchpad/button_bar" y="416"/>
+	</widget>
+	<widget name="main_menu/launchpad/card_haloce" width="526" height="120" bitmap="launchpad/haloce">
+		<on event="a" run="port launchpad haloce"/>
+		<on event="start" run="port launchpad haloce"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/launchpad/card_spv3" width="526" height="120" bitmap="launchpad/spv3">
+		<on event="a" run="port launchpad spv3"/>
+		<on event="start" run="port launchpad spv3"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/launchpad/card_stubbs" width="526" height="120" bitmap="launchpad/stubbs">
+		<on event="a" run="port launchpad stubbs"/>
+		<on event="start" run="port launchpad stubbs"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/launchpad/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/launchpad/btn_setup" x="83" y="1"/>
+		<child widget="main_menu/launchpad/btn_quit" x="413" y="1"/>
+	</widget>
+	<widget name="main_menu/launchpad/btn_setup" width="144" height="26" bitmap="launchpad/btn_setup">
+		<on event="a" open="main_menu/content_setup/screen"/>
+		<on event="start" open="main_menu/content_setup/screen"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/launchpad/btn_quit" width="144" height="26" bitmap="launchpad/btn_quit">
+		<on event="a" open="main_menu/quit_select/quit_screen"/>
+		<on event="start" open="main_menu/quit_select/quit_screen"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+
+	<!-- Unified Content Setup & Title Importer Screen -->
+	<widget name="main_menu/content_setup/screen" width="640" height="480" bitmap="bitmaps/gradient" flags="pass_unhandled_to_focused_child pause_game">
+		<on event="created" run="port content setup open"/>
+		<on event="b" run="port content setup back"/>
+		<on event="back" run="port content setup back"/>
+		<data input="port content setup update"/>
+		<child widget="main_menu/content_setup/title"/>
+		<child widget="main_menu/content_setup/description" x="32" y="114"/>
+		<child widget="main_menu/content_setup/list"/>
+	</widget>
+	<widget name="main_menu/content_setup/list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="main_menu/content_setup/tabs" y="76"/>
+		<child widget="main_menu/content_setup/button_bar" y="414"/>
+	</widget>
+	<widget name="main_menu/content_setup/title" type="text" controller="1" left="35" top="11" width="560" height="59" text="CONTENT SETUP &amp; IMPORTER" font="ui\large_ui" color="#FFFFFFFF" text_x="13" text_y="16">
+	</widget>
+	<widget name="main_menu/content_setup/tabs" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/content_setup/tab_spv3" x="116" y="1"/>
+		<child widget="main_menu/content_setup/tab_stubbs" x="356" y="1"/>
+	</widget>
+	<widget name="main_menu/content_setup/tab_spv3" type="text" width="168" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup select spv3"/>
+		<on event="start" run="port content setup select spv3"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/content_setup/tab_stubbs" type="text" width="168" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup select stubbs"/>
+		<on event="start" run="port content setup select stubbs"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/content_setup/description" type="text" controller="1" width="576" height="288" font="ui\small_ui" color="#FFFFFFFF" text_flags="no_focus_test">
+		<data input="port content setup text"/>
+	</widget>
+	<widget name="main_menu/content_setup/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/content_setup/action" x="20" y="1"/>
+		<child widget="main_menu/content_setup/browse" x="158" y="1"/>
+		<child widget="main_menu/content_setup/browse_folder" x="272" y="1"/>
+		<child widget="main_menu/content_setup/folder" x="394" y="1"/>
+		<child widget="main_menu/content_setup/done" x="516" y="1"/>
+	</widget>
+	<widget name="main_menu/content_setup/action" type="text" width="132" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup action"/>
+		<on event="start" run="port content setup action"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/content_setup/browse" type="text" width="108" height="24" bitmap="bitmaps/text_button_background" text="PICK .ZIP..." font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup browse"/>
+		<on event="start" run="port content setup browse"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/content_setup/browse_folder" type="text" width="116" height="24" bitmap="bitmaps/text_button_background" text="PICK FOLDER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup browse folder"/>
+		<on event="start" run="port content setup browse folder"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/content_setup/folder" type="text" width="116" height="24" bitmap="bitmaps/text_button_background" text="DATA FOLDER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup folder"/>
+		<on event="start" run="port content setup folder"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/content_setup/done" type="text" width="104" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port content setup back"/>
+		<on event="start" run="port content setup back"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+
+	<!-- SPV3 Content Extractor screen (uses OpenCE PC menu widgets & colors) -->
+	<widget name="main_menu/spv3_extract/screen" width="640" height="480" bitmap="bitmaps/gradient" flags="pass_unhandled_to_focused_child pause_game">
+		<on event="created" run="port spv3 extract open"/>
+		<on event="b" run="port spv3 extract back"/>
+		<on event="back" run="port spv3 extract back"/>
+		<data input="port spv3 extract update"/>
+		<child widget="main_menu/spv3_extract/description" x="32" y="84"/>
+		<child widget="main_menu/spv3_extract/button_bar" y="414"/>
+		<child widget="main_menu/spv3_extract/title"/>
+	</widget>
+	<widget name="main_menu/spv3_extract/title" type="text" controller="1" left="35" top="11" width="560" height="59" text="SPV3 CONTENT EXTRACTOR" font="ui\large_ui" color="#FFFFFFFF" text_x="13" text_y="16">
+	</widget>
+	<widget name="main_menu/spv3_extract/description" type="text" controller="1" width="576" height="316" font="ui\small_ui" color="#FFFFFFFF" text_flags="no_focus_test">
+		<data input="port spv3 extract text"/>
+	</widget>
+	<widget name="main_menu/spv3_extract/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/spv3_extract/action" x="44" y="1"/>
+		<child widget="main_menu/spv3_extract/browse" x="196" y="1"/>
+		<child widget="main_menu/spv3_extract/browse_folder" x="332" y="1"/>
+		<child widget="main_menu/spv3_extract/cancel" x="468" y="1"/>
+	</widget>
+	<widget name="main_menu/spv3_extract/action" type="text" width="144" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port spv3 extract action"/>
+		<on event="start" run="port spv3 extract action"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/spv3_extract/browse" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="PICK .ZIP..." font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port spv3 extract browse"/>
+		<on event="start" run="port spv3 extract browse"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/spv3_extract/browse_folder" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="PICK FOLDER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port spv3 extract browse folder"/>
+		<on event="start" run="port spv3 extract browse folder"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/spv3_extract/cancel" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port spv3 extract back"/>
+		<on event="start" run="port spv3 extract back"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+
+	<!-- Exit to Launchpad modal (shared by OpenCE, SPV3, and Stubbs main menus) -->
+	<widget name="main_menu/spv3_quit/screen" width="640" height="480" bitmap="bitmaps/gradient" flags="pass_unhandled_to_focused_child pause_game">
+		<on event="b" run="port spv3 quit cancel"/>
+		<on event="back" run="port spv3 quit cancel"/>
+		<child widget="main_menu/spv3_quit/description" x="32" y="140"/>
+		<child widget="main_menu/spv3_quit/button_bar" y="360"/>
+		<child widget="main_menu/spv3_quit/title"/>
+	</widget>
+	<widget name="main_menu/spv3_quit/title" type="text" controller="1" left="35" top="11" width="560" height="59" text="EXIT TO LAUNCHPAD" font="ui\large_ui" color="#FFFFFFFF" text_x="13" text_y="16">
+	</widget>
+	<widget name="main_menu/spv3_quit/description" type="text" controller="1" width="576" height="120" text="Return to the OpenCE Confluence Launchpad, or quit to desktop. (Shortcut: F9)" font="ui\small_ui" color="#FFFFFFFF" align="center" text_flags="no_focus_test">
+	</widget>
+	<widget name="main_menu/spv3_quit/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/spv3_quit/return_opence" x="52" y="1"/>
+		<child widget="main_menu/spv3_quit/quit_game" x="260" y="1"/>
+		<child widget="main_menu/spv3_quit/cancel" x="436" y="1"/>
+	</widget>
+	<widget name="main_menu/spv3_quit/return_opence" type="text" width="196" height="24" bitmap="bitmaps/text_button_background" text="RETURN TO LAUNCHPAD" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port spv3 return to opence"/>
+		<on event="start" run="port spv3 return to opence"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/spv3_quit/quit_game" type="text" width="164" height="24" bitmap="bitmaps/text_button_background" text="QUIT TO DESKTOP" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="main menu quit game"/>
+		<on event="start" run="main menu quit game"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/spv3_quit/cancel" type="text" width="152" height="24" bitmap="bitmaps/text_button_background" text="CANCEL" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port spv3 quit cancel"/>
+		<on event="start" run="port spv3 quit cancel"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+</menus>
