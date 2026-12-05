@@ -28,6 +28,7 @@ update.h's: posix_update.c on Linux, win32_update.c on Windows.
 #include "platform.h"
 #include "port_config.h"
 #include "update.h"
+#include "confluence_bridge.h"
 
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 
@@ -46,15 +47,17 @@ update.h's: posix_update.c on Linux, win32_update.c on Windows.
 #define HALO_BUILD_FLAVOR "release"
 #endif
 
-#define UPDATE_REPOSITORY "OpenCommunityEdition/OpenCE"
+#define UPDATE_REPOSITORY "SutlabSol/OpenCE-Confluence"
 #ifdef _WIN32
-#define UPDATE_PLATFORM "windows"
+#define UPDATE_PLATFORM "windows-x86"
+#define UPDATE_EXE_NAME "OpenConfluence.exe"
 #define PATH_SEPARATOR "\\"
 #else
-#define UPDATE_PLATFORM "linux"
+#define UPDATE_PLATFORM "linux-x86"
+#define UPDATE_EXE_NAME "OpenConfluence"
 #define PATH_SEPARATOR "/"
 #endif
-#define UPDATE_ASSET "halo-" UPDATE_PLATFORM "-" HALO_BUILD_FLAVOR ".zip"
+#define UPDATE_ARCHIVE_STAGING "update.zip"
 #define UPDATE_DIRECTORY "update.partial"
 #define MAXIMUM_UPDATE_FILES 32
 /* the most a download may be: GitHub's answer about the latest release, a
@@ -72,6 +75,9 @@ enum
 
 static SDL_AtomicInt updater_state;
 static long updater_latest_build;
+static char updater_latest_tag[64];
+/* port: keep build SemVer in volatile storage so release builds cannot constant-fold away the comparison */
+static volatile char updater_build_version[32] = OPENCONFLUENCE_VERSION;
 /* the network version its release's notes give ("Network version: <n>",
 which CI writes since it plays one other than the build before it can), 0
 when they give none */
@@ -79,6 +85,47 @@ static long updater_latest_network_version;
 static long updater_release_network_version;
 static char updater_directory[1024];
 static char updater_executable[1024];
+
+static void updater_local_version_string(char *out, size_t size)
+{
+	size_t i;
+
+	if (!size)
+		return;
+	for (i = 0; i + 1 < size && i < sizeof(updater_build_version) && updater_build_version[i]; i++)
+		out[i] = updater_build_version[i];
+	out[i] = 0;
+}
+
+static long updater_parse_semver(const char *text)
+{
+	const char *p = text;
+	char *end = NULL;
+	long major, minor, patch;
+
+	if (!p || !*p)
+		return 0;
+	if (*p == 'v' || *p == 'V')
+		p++;
+	major = strtol(p, &end, 10);
+	if (!end || *end != '.' || major < 0 || major > 999)
+		return 0;
+	minor = strtol(end + 1, &end, 10);
+	if (!end || *end != '.' || minor < 0 || minor >= 1000)
+		return 0;
+	patch = strtol(end + 1, &end, 10);
+	if (!end || (*end != '\0' && *end != '-' && *end != '+') || patch < 0 || patch >= 1000)
+		return 0;
+	return major * 1000000L + minor * 1000L + patch;
+}
+
+static long updater_local_version_number(void)
+{
+	char local_ver[32];
+
+	updater_local_version_string(local_ver, sizeof(local_ver));
+	return updater_parse_semver(local_ver);
+}
 
 /* ---------- paths */
 
@@ -308,6 +355,41 @@ static int zip_extract(SDL_IOStream *zip, char names[][256], int *name_count, ch
 			if (name_length && name[name_length - 1] != '/')
 				platform_log("update: left out %s (not one of a release's names)", name);
 		}
+		else if (!strcmp(name, "config.toml"))
+		{
+			char existing[1200];
+
+			updater_path(existing, sizeof(existing), name);
+			if (SDL_GetPathInfo(existing, NULL))
+			{
+				platform_log("update: keeping existing %s", name);
+			}
+			else if (*name_count >= MAXIMUM_UPDATE_FILES)
+			{
+				snprintf(error, error_size, "the download has more files than this build can install (%d)",
+					MAXIMUM_UPDATE_FILES);
+				goto done;
+			}
+			else
+			{
+				int method = (int)zip_word(header + 10);
+
+				if (method != 0 && method != 8)
+				{
+					snprintf(error, error_size, "the download packs %s in a way this build cannot read", name);
+					goto done;
+				}
+				updater_partial_path(path, sizeof(path), name);
+				if (!zip_extract_entry(zip, zip_long(header + 42), method, zip_long(header + 20), zip_long(header + 24),
+					zip_long(header + 16), path, reason, sizeof(reason)))
+				{
+					snprintf(error, error_size, "could not unpack %s: %s", name, reason);
+					goto done;
+				}
+				snprintf(names[*name_count], 256, "%s", name);
+				(*name_count)++;
+			}
+		}
 		/* port: a release with more files than this build can install is refused, not installed in part (the
 		files past the limit were left out, and the update still counted as done) */
 		else if (*name_count >= MAXIMUM_UPDATE_FILES)
@@ -338,7 +420,23 @@ static int zip_extract(SDL_IOStream *zip, char names[][256], int *name_count, ch
 		if (SDL_SeekIO(zip, next, SDL_IO_SEEK_SET) < 0)
 			goto done;
 	}
-	succeeded = *name_count > 0;
+	/* port: verify the primary executable was present before replacing anything on disk */
+	{
+		int found_exe = 0;
+		int idx;
+
+		for (idx = 0; idx < *name_count; idx++)
+		{
+			if (!strcmp(names[idx], UPDATE_EXE_NAME))
+			{
+				found_exe = 1;
+				break;
+			}
+		}
+		if (!found_exe && !error[0])
+			snprintf(error, error_size, "the download did not contain %s", UPDATE_EXE_NAME);
+		succeeded = *name_count > 0 && found_exe;
+	}
 
 done:
 	if (!succeeded && !error[0])
@@ -369,13 +467,29 @@ static long updater_latest_release(void)
 	update_delete_file(path);
 	if (!text)
 		return 0;
-	/* "tag_name": "build-<number>" */
+	/* "tag_name": "vX.Y.Z" */
 	tag = strstr(text, "\"tag_name\"");
 	if (tag)
 	{
+		const char *end_quote;
+
 		tag = strchr(tag + 10, '"');
-		if (tag && !strncmp(tag, "\"build-", 7))
-			build = strtol(tag + 7, NULL, 10);
+		if (tag)
+		{
+			tag++;
+			end_quote = strchr(tag, '"');
+			if (end_quote && (size_t)(end_quote - tag) < sizeof(updater_latest_tag))
+			{
+				char tag_buf[64];
+				size_t len = (size_t)(end_quote - tag);
+
+				memcpy(tag_buf, tag, len);
+				tag_buf[len] = 0;
+				build = updater_parse_semver(tag_buf);
+				if (build > 0)
+					snprintf(updater_latest_tag, sizeof(updater_latest_tag), "%s", tag_buf);
+			}
+		}
 	}
 	/* (and the network version its notes give, "Network version: <n>") */
 	{
@@ -390,19 +504,22 @@ static long updater_latest_release(void)
 static int SDLCALL updater_check_thread(void *context)
 {
 	long latest = updater_latest_release();
+	long local = updater_local_version_number();
+	char local_ver[32];
 
 	(void)context;
-	if (latest > HALO_BUILD_NUMBER)
+	updater_local_version_string(local_ver, sizeof(local_ver));
+	if (latest > local && local > 0)
 	{
-		platform_log("update: build %ld is available (this is build %d)", latest, HALO_BUILD_NUMBER);
+		platform_log("update: %s is available (this is v%s)", updater_latest_tag, local_ver);
 		updater_latest_build = latest;
 		updater_latest_network_version = updater_release_network_version;
 		SDL_SetAtomicInt(&updater_state, _updater_available);
 	}
 	else
 	{
-		if (latest)
-			platform_log("update: this is the latest build (%d)", HALO_BUILD_NUMBER);
+		if (latest > 0)
+			platform_log("update: this is the latest version (v%s)", local_ver);
 		SDL_SetAtomicInt(&updater_state, _updater_handled);
 	}
 	return 0;
@@ -448,8 +565,9 @@ static int SDLCALL updater_download_thread(void *context)
 /* the release's zip's address */
 static void updater_zip_url(char *url, size_t size)
 {
-	snprintf(url, size, "https://github.com/" UPDATE_REPOSITORY "/releases/download/build-%ld/" UPDATE_ASSET,
-		updater_latest_build);
+	snprintf(url, size,
+		"https://github.com/" UPDATE_REPOSITORY "/releases/download/%s/OpenConfluence-%s-" UPDATE_PLATFORM ".zip",
+		updater_latest_tag, updater_latest_tag);
 }
 
 /* downloads the release's zip, showing how far it has got in a window of its
@@ -473,7 +591,7 @@ static int updater_download_zip(const char *zip_path, char *error, size_t error_
 		snprintf(error, error_size, "could not start the download");
 		return 0;
 	}
-	window = SDL_CreateWindow("Halo", 640, 150, 0);
+	window = SDL_CreateWindow("OpenCE Confluence", 640, 150, 0);
 	if (window)
 		renderer = SDL_CreateRenderer(window, SDL_SOFTWARE_RENDERER);
 	while (!finished)
@@ -502,7 +620,7 @@ static int updater_download_zip(const char *zip_path, char *error, size_t error_
 			SDL_SetRenderScale(renderer, 2.0f, 2.0f);
 			SDL_RenderDebugText(renderer, 10.0f, 10.0f, "Downloading the new version...");
 			SDL_SetRenderScale(renderer, 1.0f, 1.0f);
-			snprintf(line, sizeof(line), "build %ld  (%llu of %llu MB)", updater_latest_build, received >> 20,
+			snprintf(line, sizeof(line), "%s  (%llu of %llu MB)", updater_latest_tag, received >> 20,
 				total >> 20);
 			SDL_RenderDebugText(renderer, 20.0f, 70.0f, line);
 			SDL_SetRenderDrawColor(renderer, 60, 66, 72, 255);
@@ -632,8 +750,9 @@ static int updater_install(int windowed, char *error, size_t error_size)
 	int name_count = 0;
 
 	updater_path(partial, sizeof(partial), UPDATE_DIRECTORY);
-	updater_partial_path(zip_path, sizeof(zip_path), UPDATE_ASSET);
-	platform_log("update: downloading build %ld (" UPDATE_ASSET ")", updater_latest_build);
+	updater_partial_path(zip_path, sizeof(zip_path), UPDATE_ARCHIVE_STAGING);
+	platform_log("update: downloading %s (OpenConfluence-%s-" UPDATE_PLATFORM ".zip)", updater_latest_tag,
+		updater_latest_tag);
 	if (!update_make_directory(partial))
 	{
 		snprintf(error, error_size, "could not make %s (is the game's folder read-only?)", partial);
@@ -657,7 +776,7 @@ static void updater_update(void)
 
 	if (updater_install(1, error, sizeof(error)))
 	{
-		platform_log("update: starting build %ld", updater_latest_build);
+		platform_log("update: starting %s", updater_latest_tag);
 		if (update_launch(updater_executable))
 			exit(EXIT_SUCCESS);
 		snprintf(error, sizeof(error), "the new version is in place, but could not be started: start it again");
@@ -667,7 +786,7 @@ static void updater_update(void)
 		char message[800];
 
 		snprintf(message, sizeof(message), "The update failed:\n\n%s", error);
-		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Halo", message, NULL);
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenCE Confluence", message, NULL);
 	}
 }
 
@@ -677,8 +796,11 @@ static void updater_clean_up(void)
 {
 	static const char *const names[] =
 	{
-		"halo.old", "halo.exe.old", "SDL3.dll.old", "libSDL3.so.0.old", "SDL3-LICENSE.txt.old",
-		"extract-xiso-LICENSE.txt.old", "mbedtls-LICENSE.txt.old", "LICENSE.txt.old",
+		"OpenConfluence.old", "OpenConfluence.exe.old",
+		"halo.old", "halo.exe.old", "SDL3.dll.old", "libSDL3.so.0.old",
+		"brokers.txt.old", "masters.txt.old", "config.toml.old", "init.txt.example.old",
+		"QUICKSTART.txt.old", "README.md.old", "AUTHORS.md.old", "LICENSE.txt.old",
+		"SDL3-LICENSE.txt.old", "extract-xiso-LICENSE.txt.old", "mbedtls-LICENSE.txt.old",
 		"extract-xiso-LICENSE.txt",
 	};
 	char path[1200];
@@ -689,7 +811,14 @@ static void updater_clean_up(void)
 		updater_path(path, sizeof(path), names[index]);
 		update_delete_file(path);
 	}
-	updater_partial_path(path, sizeof(path), UPDATE_ASSET);
+	/* port: wait briefly if the exiting predecessor still holds the replaced executable locked */
+	updater_path(path, sizeof(path), UPDATE_EXE_NAME ".old");
+	if (SDL_GetPathInfo(path, NULL))
+	{
+		SDL_Delay(200);
+		update_delete_file(path);
+	}
+	updater_partial_path(path, sizeof(path), UPDATE_ARCHIVE_STAGING);
 	update_delete_file(path);
 	updater_path(path, sizeof(path), UPDATE_DIRECTORY);
 	update_delete_file(path);
@@ -701,6 +830,7 @@ static void updater_clean_up(void)
 void updater_start(void)
 {
 	char *slash;
+	char local_ver[32];
 
 	if (!update_executable_path(updater_executable, sizeof(updater_executable)))
 		return;
@@ -710,14 +840,19 @@ void updater_start(void)
 		return;
 	*slash = 0;
 	updater_clean_up();
-	/* (not for builds without a number, the player's no, or runs nobody is
-	watching, but for a test with its answer) */
-	if (HALO_BUILD_NUMBER <= 0)
+	updater_local_version_string(local_ver, sizeof(local_ver));
+	if (updater_local_version_number() <= 0)
 	{
-		platform_log("update: not looked for: only the builds CI numbers update themselves (this one has no "
-			"number)");
+		platform_log("update: not looked for: invalid local version (%s)", local_ver);
 		return;
 	}
+#ifndef HALO_RELEASE
+	if (!config_string("debug.update_answer")[0])
+	{
+		platform_log("update: not looked for in debug build (v%s)", local_ver);
+		return;
+	}
+#endif
 	if (!config_boolean("update.auto"))
 	{
 		platform_log("update: not looked for: update.auto is false");
@@ -748,7 +883,7 @@ int updater_server_check(void)
 {
 	char *slash;
 
-	if (HALO_BUILD_NUMBER <= 0)
+	if (updater_local_version_number() <= 0)
 		return 0;
 	if (!updater_directory[0])
 	{
@@ -937,20 +1072,25 @@ void updater_poll(SDL_Window *window)
 	with debug.update_answer) */
 	if (updater_gamescope())
 	{
-		platform_log("update: build %ld is out (this is build %d); not asking under gamescope (Steam Deck Game Mode)",
-			updater_latest_build, HALO_BUILD_NUMBER);
+		platform_log("update: %s is out; not asking under gamescope (Steam Deck Game Mode)",
+			updater_latest_tag);
 		return;
 	}
 	/* (a dialog cannot show above a fullscreen game) */
 	fullscreen = window && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
 	if (fullscreen)
 		SDL_SetWindowFullscreen(window, false);
-	snprintf(message, sizeof(message),
-		"A new version of Halo was detected (build %ld; this is build %d).\n\n"
-		"Do you want to update? The game will close and start the new version.",
-		updater_latest_build, HALO_BUILD_NUMBER);
 	{
-		SDL_MessageBoxData question = { SDL_MESSAGEBOX_INFORMATION, window, "Halo: new version", message,
+		char local_ver[32];
+
+		updater_local_version_string(local_ver, sizeof(local_ver));
+		snprintf(message, sizeof(message),
+			"A new version of OpenCE Confluence is available (%s; this is v%s).\n\n"
+			"Do you want to update? The game will close and start the new version.",
+			updater_latest_tag, local_ver);
+	}
+	{
+		SDL_MessageBoxData question = { SDL_MESSAGEBOX_INFORMATION, window, "OpenCE Confluence: new version", message,
 			3, question_buttons, NULL };
 
 		if (!SDL_ShowMessageBox(&question, &answer))
@@ -958,7 +1098,7 @@ void updater_poll(SDL_Window *window)
 	}
 	if (answer == 2)
 	{
-		SDL_MessageBoxData confirm = { SDL_MESSAGEBOX_WARNING, window, "Halo: new version",
+		SDL_MessageBoxData confirm = { SDL_MESSAGEBOX_WARNING, window, "OpenCE Confluence: new version",
 			"Stop asking about new versions?\n\n"
 			"To ask again, set auto = true in the [update] section of config.toml.",
 			2, confirm_buttons, NULL };

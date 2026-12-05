@@ -187,6 +187,48 @@
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
 
+	<!-- Stubbs Content Importer screen (dedicated Stubbs-only installer, matching SPV3 Extractor) -->
+	<widget name="main_menu/stubbs_import/screen" width="640" height="480" bitmap="bitmaps/gradient" flags="pass_unhandled_to_focused_child pause_game">
+		<on event="created" run="port stubbs import open"/>
+		<on event="b" run="port stubbs import back"/>
+		<on event="back" run="port stubbs import back"/>
+		<data input="port stubbs import update"/>
+		<child widget="main_menu/stubbs_import/description" x="32" y="84"/>
+		<child widget="main_menu/stubbs_import/button_bar" y="414"/>
+		<child widget="main_menu/stubbs_import/title"/>
+	</widget>
+	<widget name="main_menu/stubbs_import/title" type="text" controller="1" left="35" top="11" width="560" height="59" text="STUBBS CONTENT IMPORTER" font="ui\large_ui" color="#FFFFFFFF" text_x="13" text_y="16">
+	</widget>
+	<widget name="main_menu/stubbs_import/description" type="text" controller="1" width="576" height="316" font="ui\small_ui" color="#FFFFFFFF" text_flags="no_focus_test">
+		<data input="port stubbs import text"/>
+	</widget>
+	<widget name="main_menu/stubbs_import/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/stubbs_import/action" x="44" y="1"/>
+		<child widget="main_menu/stubbs_import/browse" x="196" y="1"/>
+		<child widget="main_menu/stubbs_import/browse_folder" x="332" y="1"/>
+		<child widget="main_menu/stubbs_import/cancel" x="468" y="1"/>
+	</widget>
+	<widget name="main_menu/stubbs_import/action" type="text" width="144" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port stubbs import action"/>
+		<on event="start" run="port stubbs import action"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/stubbs_import/browse" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="PICK .ZIP..." font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port stubbs import browse"/>
+		<on event="start" run="port stubbs import browse"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/stubbs_import/browse_folder" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="PICK FOLDER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port stubbs import browse folder"/>
+		<on event="start" run="port stubbs import browse folder"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/stubbs_import/cancel" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port stubbs import back"/>
+		<on event="start" run="port stubbs import back"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+
 	<!-- Exit to Launchpad modal (shared by OpenCE, SPV3, and Stubbs main menus) -->
 	<widget name="main_menu/spv3_quit/screen" width="640" height="480" bitmap="bitmaps/gradient" flags="pass_unhandled_to_focused_child pause_game">
 		<on event="b" run="port spv3 quit cancel"/>

@@ -3,7 +3,7 @@
 ## 1. Project Identity & Snapshot
 
 - **Project Name**: **OpenConfluence** (`OpenCE Confluence`)
-- **Current Version**: **`0.3.1`**
+- **Current Version**: **`0.3.2`**
 - **Current Windows Binary**: [`build/windows/OpenConfluence.exe`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/build/windows/OpenConfluence.exe) (built cleanly via `ninja windows` with `0` warnings)
 - **Clean Workspace Verification**:
   - `0` running `OpenConfluence` background processes
@@ -130,9 +130,9 @@ Compared against upstream OpenCE `STOCK`, `OpenCE - Confluence` has **32 added s
 
 ## 5. Semantic Versioning Locations
 
-Per the global SemVer rule, keep all three version definitions synchronized on every build/release increment (current version: **`0.3.1`**):
-- [`port/linux/game/confluence_modes.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/game/confluence_modes.h#L13) (`#define OPENCONFLUENCE_VERSION "0.3.1"`)
-- [`port/linux/include/confluence_bridge.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/include/confluence_bridge.h#L11) (`#define OPENCONFLUENCE_VERSION "0.3.1"`)
+Per the global SemVer rule, keep all three version definitions synchronized on every build/release increment (current version: **`0.3.2`**):
+- [`port/linux/game/confluence_modes.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/game/confluence_modes.h#L13) (`#define OPENCONFLUENCE_VERSION "0.3.2"`)
+- [`port/linux/include/confluence_bridge.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/include/confluence_bridge.h#L11) (`#define OPENCONFLUENCE_VERSION "0.3.2"`)
 - [`port/windows/halo.rc`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/windows/halo.rc#L6-L23) (`FILEVERSION`, `PRODUCTVERSION`, `FileVersion`, `ProductVersion`)
 
 ---
@@ -163,6 +163,13 @@ $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
 python configure.py
 ninja windows
 ```
+For any distributable/shareable release build (so `-march=x86-64` universal SSE2 is emitted instead of `-march=native` for the build CPU — avoiding `0xC000001D` illegal instruction crashes such as AMD-only SSE4a `insertq` on Intel CPUs):
+```powershell
+$env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
+python configure.py --release --portable
+ninja windows
+```
+(Or run `python tools/ci_build.py windows release`, which enables `--portable` automatically.) Restore `python configure.py` afterward if returning to local debug config.
 Output binary: `build\windows\OpenConfluence.exe`.
 
 ### Compiler & Determinism Constraints
@@ -183,7 +190,7 @@ Output binary: `build\windows\OpenConfluence.exe`.
 
 ---
 
-## 8. Milestone History & Current Status (`v0.2.4` -> `v0.3.1`)
+## 8. Milestone History & Current Status (`v0.2.4` -> `v0.3.2`)
 
 - **`v0.2.4` -> `v0.2.5`**: Stubbs menu/level-select fixes, multiline map names & preview panels, `a10_plaza` intro title cards & NPC timing, `a30_greenhouse` fixes, retro 1950s HUD polish, and post-cutscene melee animation loop fix.
 - **`v0.2.6` -> `v0.2.7`**: SPV3 co-op/UI fixes, Stubbs fixes, BSP cutscene transition crash fix, and full vanilla OpenCE `v44` parity check.
@@ -195,7 +202,8 @@ Output binary: `build\windows\OpenConfluence.exe`.
 - **`v0.2.13`**: Restored profile/co-op suit color tinting for Stubbs in co-op.
 - **`v0.2.14`**: Added direct `.zip` (ZIP64, Stored + Deflate) extraction to the Stubbs importer and exposed both `PICK .ZIP...` and `PICK FOLDER` on both Content Setup tabs (SPV3 and Stubbs).
 - **`v0.3.0`**: Full 1:1 Stubbs the Zombie PC gameplay parity across Phases 1–4 (while preserving custom colored HUD icons): brain-eat-only power recharge in campaign (`+100/+50/+34/+25`), 3-hit unarmed melee combo + 6-use limb arm-rip clubbing, synced Brain-Eat grapple (front/stealth/airborne FX + tick-18 heal/charge + tick-36 kill & delayed 2.5s resurrection with `resurrect-front` + AI attach), 5s Flatulence gag stun + `vomit` FX, sticky Gut Grenades (`gut_attach` + panic flee), unlimited-duration climbing Severed Hand with LMB/E leap + `possess-fail`/`possess-succeed` + attached visual Hand prop + `Q` abandon/regrow-3, steerable camera-guided Bowling Head + wall bounce + `regrow-2`, real 6s Horde Whistle AI rally, `b30_dam` `peepee` weapon fire safety, full `stubbs_hs.c` / `source/` script parity (`objects_cannot_lose_regions`, `ai_set_resurrection_group`, `ai_begin_flee*`/`ai_end_flee`, `ai_enable_communication`, `ai_vehicle_use_movement_positions`, `object_region_destroyed`, `object_clone_state`, `breakable_surfaces_broken`, `player_enable_respawn`, edge dance actions), playable `a45_dance` (no auto-pass), `imef` tint/vignette/CRT scanlines, stashed `antr` `'effe'` keyframe playback, and `camera_video_set`/`enable` PVS activation.
-- **`v0.3.1` (Current)**: Hardened `.gitignore` to strictly block all game assets/images/logs/configs, switched CI workflows to manual `workflow_dispatch`, fixed `tools/ci_build.py` Windows symbol path (`OpenConfluence.pdb`), initialized clean `main` Git repository on `SutlabSol/OpenCE-Confluence`, and packaged complete asset-free Windows release `OpenConfluence-v0.3.1-windows-x86.zip`.
+- **`v0.3.1`**: Hardened `.gitignore` to strictly block all game assets/images/logs/configs, switched CI workflows to manual `workflow_dispatch`, fixed `tools/ci_build.py` Windows symbol path (`OpenConfluence.pdb`), initialized clean `main` Git repository on `SutlabSol/OpenCE-Confluence`, and packaged complete asset-free Windows release `OpenConfluence-v0.3.1-windows-x86.zip`.
+- **`v0.3.2` (Current)**: Fixed SPV3 Pillar of Autumn (`spv3a10.yelo`) Bridge crash from stale `object_name_list` handles on auto-deleted `cryo_14`..`cryo_17` cryotubes, restored 42 disabled rotational explosion particle systems and >8-page sprite batch continuation for SPV3 effects, added a dedicated Stubbs-only `STUBBS CONTENT IMPORTER` screen (while fixing the duplicate `PICK .ZIP...` button in Content Setup), switched release builds to `--release --portable` (SSE2 universal compatibility, fixing `0xC000001D` illegal instruction crashes on Intel/older CPUs), and re-targeted the startup update prompt & self-updater to `SutlabSol/OpenCE-Confluence` with `config.toml` preservation.
 
 ---
 

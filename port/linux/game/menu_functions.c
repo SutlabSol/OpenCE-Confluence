@@ -3820,7 +3820,7 @@ static boolean launchpad_ui_launch_stubbs(struct widget_instance *widget, boolea
 		return TRUE;
 	}
 	content_setup_ui.tab = CONTENT_TAB_STUBBS;
-	return ui_widget_port_open(widget, "pc\\main_menu\\content_setup\\screen", widget_deleted);
+	return ui_widget_port_open(widget, "pc\\main_menu\\stubbs_import\\screen", widget_deleted);
 }
 
 static boolean content_setup_ui_open(struct widget_instance *screen)
@@ -3909,7 +3909,7 @@ static boolean content_setup_ui_action(struct widget_instance *widget, boolean *
 		main_request_ui_mode(_opence_ui_mode_stubbs);
 		return TRUE;
 	}
-	return content_setup_ui_browse();
+	return ui_widget_port_open(widget, "pc\\main_menu\\stubbs_import\\screen", widget_deleted);
 }
 
 static boolean content_setup_ui_back(struct widget_instance *widget, boolean *widget_deleted)
@@ -3974,12 +3974,14 @@ static void content_setup_ui_update(struct widget_instance *screen)
 		else
 		{
 			plan = &content_setup_ui.stubbs_plan;
-			if (custom_edition_stubbs_ui_present() && (!plan->valid || plan->remaining_count == 0))
-				text_set(action, L"LAUNCH STUBBS");
-			else if (plan->valid && plan->remaining_count > 0 && !plan->insufficient_space)
+			if (plan->valid && plan->insufficient_space)
+				text_set(action, L"NO SPACE");
+			else if (plan->valid && plan->remaining_count > 0)
 				text_set(action, L"IMPORT STUBBS");
+			else if (custom_edition_stubbs_ui_present())
+				text_set(action, L"LAUNCH STUBBS");
 			else
-				text_set(action, L"PICK .ZIP...");
+				text_set(action, L"OPEN IMPORTER");
 		}
 	}
 }
@@ -4068,6 +4070,246 @@ static void content_setup_ui_text(struct widget_instance *widget)
 		}
 	}
 
+	mods_wide_text(buf, wide, NUMBEROF(wide));
+	text_set_length(widget, wide, NUMBEROF(wide));
+}
+
+static boolean stubbs_import_ui_open(struct widget_instance *screen)
+{
+	(void)screen;
+	content_import_reset();
+	content_setup_ui.stubbs_probed = FALSE;
+	memset(&content_setup_ui.stubbs_plan, 0, sizeof(content_setup_ui.stubbs_plan));
+	content_setup_ui.need_rescan_on_done = FALSE;
+	return TRUE;
+}
+
+static boolean stubbs_import_ui_browse(void)
+{
+	struct content_import_progress p;
+	char picked[512];
+
+	content_import_poll(&p);
+	if (p.state == CONTENT_IMPORT_RUNNING)
+		return TRUE;
+	if (!platform_pick_file("Stubbs Archive", "zip", NULL, picked, sizeof(picked)))
+		return TRUE;
+	content_setup_ui.stubbs_probed = TRUE;
+	content_import_probe(CONTENT_IMPORT_STUBBS, picked, &content_setup_ui.stubbs_plan);
+	return TRUE;
+}
+
+static boolean stubbs_import_ui_browse_folder(void)
+{
+	struct content_import_progress p;
+	char picked[512];
+
+	content_import_poll(&p);
+	if (p.state == CONTENT_IMPORT_RUNNING)
+		return TRUE;
+	if (!platform_pick_folder(NULL, picked, sizeof(picked)))
+		return TRUE;
+	content_setup_ui.stubbs_probed = TRUE;
+	content_import_probe(CONTENT_IMPORT_STUBBS, picked, &content_setup_ui.stubbs_plan);
+	return TRUE;
+}
+
+static boolean stubbs_import_ui_action(struct widget_instance *widget, boolean *widget_deleted)
+{
+	struct content_import_progress p;
+	struct content_import_plan const *plan;
+
+	content_import_poll(&p);
+	if (p.state == CONTENT_IMPORT_DONE)
+	{
+		if (custom_edition_stubbs_ui_present())
+		{
+			ui_widget_port_go_back(widget);
+			*widget_deleted = TRUE;
+			main_request_ui_mode(_opence_ui_mode_stubbs);
+			return TRUE;
+		}
+		ui_widget_port_go_back(widget);
+		*widget_deleted = TRUE;
+		return TRUE;
+	}
+	if (p.state == CONTENT_IMPORT_RUNNING)
+		return TRUE;
+	plan = &content_setup_ui.stubbs_plan;
+	if (plan->valid && !plan->insufficient_space && plan->remaining_count > 0)
+	{
+		content_setup_ui.need_rescan_on_done = TRUE;
+		content_import_start(plan);
+		return TRUE;
+	}
+	if (custom_edition_stubbs_ui_present())
+	{
+		ui_widget_port_go_back(widget);
+		*widget_deleted = TRUE;
+		main_request_ui_mode(_opence_ui_mode_stubbs);
+		return TRUE;
+	}
+	return TRUE;
+}
+
+static boolean stubbs_import_ui_back(struct widget_instance *widget, boolean *widget_deleted)
+{
+	struct content_import_progress p;
+
+	content_import_poll(&p);
+	if (p.state == CONTENT_IMPORT_RUNNING)
+	{
+		content_import_cancel();
+		return TRUE;
+	}
+	custom_edition_maps_look_again();
+	halo_menus_art_invalidate_launchpad();
+	ui_widget_port_go_back(widget);
+	*widget_deleted = TRUE;
+	return TRUE;
+}
+
+static void stubbs_import_ui_update(struct widget_instance *screen)
+{
+	struct content_import_progress p;
+	struct widget_instance *button_bar = named(screen, "button_bar", 0);
+	struct widget_instance *action = named(screen, "action", 0);
+	struct widget_instance *browse = named(screen, "browse", 0);
+	struct widget_instance *browse_folder = named(screen, "browse_folder", 0);
+	struct widget_instance *cancel = named(screen, "cancel", 0);
+	struct content_import_plan const *plan;
+
+	content_import_poll(&p);
+	if (p.state == CONTENT_IMPORT_DONE && content_setup_ui.need_rescan_on_done)
+	{
+		content_setup_ui.need_rescan_on_done = FALSE;
+		custom_edition_maps_look_again();
+		if (content_setup_ui.stubbs_plan.source_dir[0])
+			content_import_probe(CONTENT_IMPORT_STUBBS, content_setup_ui.stubbs_plan.source_dir,
+				&content_setup_ui.stubbs_plan);
+		halo_menus_art_invalidate_launchpad();
+	}
+	plan = &content_setup_ui.stubbs_plan;
+	if (action)
+	{
+		action->visible = (p.state != CONTENT_IMPORT_RUNNING);
+		if (p.state == CONTENT_IMPORT_DONE)
+			text_set(action, custom_edition_stubbs_ui_present() ? L"LAUNCH STUBBS" : L"DONE");
+		else if (plan->valid && plan->insufficient_space)
+			text_set(action, L"NO SPACE");
+		else if (plan->valid && plan->remaining_count > 0)
+			text_set(action, L"IMPORT");
+		else if (plan->valid && plan->remaining_count == 0)
+			text_set(action, custom_edition_stubbs_ui_present() ? L"LAUNCH STUBBS" : L"IMPORTED");
+		else if (custom_edition_stubbs_ui_present())
+			text_set(action, L"LAUNCH STUBBS");
+		else
+			text_set(action, L"NO SOURCE");
+	}
+	if (browse)
+		browse->visible = (p.state != CONTENT_IMPORT_RUNNING);
+	if (browse_folder)
+		browse_folder->visible = (p.state != CONTENT_IMPORT_RUNNING);
+	if (cancel)
+		text_set(cancel, p.state == CONTENT_IMPORT_RUNNING ? L"CANCEL" : L"BACK");
+	if (p.state == CONTENT_IMPORT_RUNNING && button_bar && cancel && button_bar->focused_child != cancel)
+	{
+		struct widget_instance *child;
+		short idx = 0;
+
+		for (child = button_bar->child; child && child != cancel; child = child->next)
+			idx++;
+		button_bar->focused_child = cancel;
+		button_bar->parameters.list.selected_index = idx;
+	}
+}
+
+static void stubbs_import_ui_text(struct widget_instance *widget)
+{
+	struct content_import_progress p;
+	char buf[1024];
+	wchar_t wide[1024];
+	char bar_all[32];
+	char bar_file[32];
+	char src_short[96];
+	char dst_short[96];
+	char file_short[72];
+	char status_short[72];
+	struct content_import_plan const *plan;
+
+	content_import_poll(&p);
+	plan = &content_setup_ui.stubbs_plan;
+	if (p.state == CONTENT_IMPORT_RUNNING || p.state == CONTENT_IMPORT_DONE ||
+		p.state == CONTENT_IMPORT_CANCELLED || p.state == CONTENT_IMPORT_ERROR)
+	{
+		int pct_all = p.bytes_total ? (int)((p.bytes_done * 100ULL) / p.bytes_total) : (p.state == CONTENT_IMPORT_DONE ? 100 : 0);
+		int pct_file = p.file_bytes_total ? (int)((p.file_bytes_done * 100ULL) / p.file_bytes_total) : 0;
+		char const *raw_status = p.state == CONTENT_IMPORT_ERROR ? p.error_message : p.current_status;
+
+		spv3_shorten_path(p.source_dir, src_short, sizeof(src_short), 54);
+		spv3_shorten_path(p.dest_dir, dst_short, sizeof(dst_short), 54);
+		spv3_shorten_path(p.current_file[0] ? p.current_file : "-", file_short, sizeof(file_short), 24);
+		spv3_shorten_path(raw_status[0] ? raw_status : "-", status_short, sizeof(status_short), 54);
+		spv3_format_bar(bar_all, sizeof(bar_all), pct_all);
+		spv3_format_bar(bar_file, sizeof(bar_file), pct_file);
+		snprintf(buf, sizeof(buf),
+			"SOURCE:  %s\nDEST:    %s\n"
+			"OVERALL: %s %d%% (%d/%d files, %.2f / %.2f GB)\n"
+			"FILE:    %s  %s %d%% (%.1f / %.1f MB)\n"
+			"STATUS:  %s\n",
+			src_short, dst_short,
+			bar_all, pct_all, p.files_done, p.files_total,
+			(double)p.bytes_done / 1073741824.0, (double)p.bytes_total / 1073741824.0,
+			file_short,
+			bar_file, pct_file,
+			(double)p.file_bytes_done / 1048576.0, (double)p.file_bytes_total / 1048576.0,
+			status_short);
+	}
+	else if (plan->valid)
+	{
+		spv3_shorten_path(plan->source_dir, src_short, sizeof(src_short), 54);
+		spv3_shorten_path(plan->dest_dir, dst_short, sizeof(dst_short), 54);
+		snprintf(buf, sizeof(buf),
+			"SOURCE:  %s\nDEST:    %s\n"
+			"MODE:    Stubbs the Zombie PC Maps, Audio & UI Only\n\n"
+			"IMPORT PLAN (%d detected files):\n"
+			"  SOURCE TYPE: %s\n"
+			"  PRESENT: %d files   REMAINING: %d files (%.2f GB / %.1f GB free)\n\n"
+			"Writes atomically via .part files into your isolated library.",
+			src_short,
+			dst_short,
+			plan->entry_count,
+			plan->source_is_zip ? "ZIP Archive" : "Extracted Folder",
+			plan->already_present_count,
+			plan->remaining_count,
+			(double)plan->remaining_bytes / 1073741824.0,
+			(double)plan->disk_free_bytes / 1073741824.0);
+	}
+	else
+	{
+		char dst[512];
+		content_import_default_dest_dir(CONTENT_IMPORT_STUBBS, dst, sizeof(dst));
+		spv3_shorten_path(dst, dst_short, sizeof(dst_short), 46);
+		if (content_setup_ui.stubbs_probed && plan->error_message[0])
+		{
+			snprintf(buf, sizeof(buf),
+				"Stubbs importer error: %s\n\n"
+				"Click PICK .ZIP... to select your Stubbs the Zombie .zip archive,\n"
+				"or PICK FOLDER for an extracted Stubbs the Zombie folder.\n"
+				"Target library: %s",
+				plan->error_message,
+				dst_short);
+		}
+		else
+		{
+			snprintf(buf, sizeof(buf),
+				"No Stubbs the Zombie archive or install folder is selected.\n\n"
+				"Click PICK .ZIP... to select your Stubbs the Zombie .zip archive,\n"
+				"or PICK FOLDER for an extracted Stubbs the Zombie folder.\n"
+				"Target library: %s",
+				dst_short);
+		}
+	}
 	mods_wide_text(buf, wide, NUMBEROF(wide));
 	text_set_length(widget, wide, NUMBEROF(wide));
 }
@@ -10367,6 +10609,26 @@ boolean pc_menu_event_function_invoke(
 		{
 			return spv3_extract_ui_back(widget, widget_deleted);
 		}
+		else if (!strcmp(name, "port stubbs import open"))
+		{
+			return stubbs_import_ui_open(widget);
+		}
+		else if (!strcmp(name, "port stubbs import action"))
+		{
+			return stubbs_import_ui_action(widget, widget_deleted);
+		}
+		else if (!strcmp(name, "port stubbs import browse"))
+		{
+			return stubbs_import_ui_browse();
+		}
+		else if (!strcmp(name, "port stubbs import browse folder"))
+		{
+			return stubbs_import_ui_browse_folder();
+		}
+		else if (!strcmp(name, "port stubbs import back"))
+		{
+			return stubbs_import_ui_back(widget, widget_deleted);
+		}
 		else if (!strcmp(name, "port spv3 return to opence"))
 		{
 			ui_play_audio_feedback_sound(SOUND_FORWARD);
@@ -10732,6 +10994,10 @@ void pc_menu_game_data_function_invoke(
 		spv3_extract_ui_update(widget);
 	else if (!strcmp(name, "port spv3 extract text"))
 		spv3_extract_ui_text(widget);
+	else if (!strcmp(name, "port stubbs import update"))
+		stubbs_import_ui_update(widget);
+	else if (!strcmp(name, "port stubbs import text"))
+		stubbs_import_ui_text(widget);
 	else if (!strcmp(name, "port launchpad update"))
 		launchpad_ui_update(widget);
 	else if (!strcmp(name, "port content setup update"))

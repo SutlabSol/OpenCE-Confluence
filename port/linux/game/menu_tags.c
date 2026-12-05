@@ -416,6 +416,9 @@ static char const *const port_function_names[] =
 	"port spv3 extract open", "port spv3 extract action", "port spv3 extract browse",
 	"port spv3 extract browse folder", "port spv3 extract back",
 	"port spv3 return to opence", "port spv3 quit cancel",
+	/* (Stubbs importer: menu_functions.c) */
+	"port stubbs import open", "port stubbs import action", "port stubbs import browse",
+	"port stubbs import browse folder", "port stubbs import back",
 	/* (OpenCE Confluence Launchpad & Content Setup: menu_functions.c) */
 	"port launchpad haloce", "port launchpad spv3", "port launchpad stubbs",
 	"port content setup open", "port content setup select spv3", "port content setup select stubbs",
@@ -461,6 +464,8 @@ static char const *const port_game_data_input_names[] =
 	"port hdr calibration",
 	/* (SPV3 extractor modal: menu_functions.c) */
 	"port spv3 extract update", "port spv3 extract text",
+	/* (Stubbs importer modal: menu_functions.c) */
+	"port stubbs import update", "port stubbs import text",
 	/* (Launchpad & Content Setup: menu_functions.c) */
 	"port launchpad update", "port content setup update", "port content setup text",
 };
