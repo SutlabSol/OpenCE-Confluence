@@ -1355,7 +1355,7 @@ long find_best_starting_location_index(
 /* port: paints a network co-op player's unit in their profile colour. The
 campaign Spartan is always green because its tag fixes that colour, which
 overrides the colour the unit is created with; this replaces fixed colours. */
-static void players_coop_color_unit(
+void players_coop_color_unit(
 	long unit_index,
 	real_rgb_color const *color)
 {
@@ -2992,6 +2992,9 @@ static boolean players_respawn_network_coop(
 		a death is everyone else, and not someone still held for that opening */
 		if (player->unit_index != NONE || player->quit_out_of_game)
 			continue;
+		/* port: do not respawn players in SPV3 Firefight once Team Lives reach 0 */
+		if (!spv3_coop_player_may_respawn(iterator.datum_index))
+			continue;
 		if (first_spawn)
 		{
 			if (player->statistics.deaths != 0 || cinematic_in_progress() ||
@@ -3389,6 +3392,9 @@ void players_respawn_at_checkpoint(
 		real_point3d const *position;
 
 		if (player->unit_index != NONE || player->quit_out_of_game)
+			continue;
+		/* port: do not respawn players in SPV3 Firefight once Team Lives reach 0 */
+		if (!spv3_coop_player_may_respawn(iterator.datum_index))
 			continue;
 		player_spawn(iterator.datum_index);
 		position = players_checkpoint_position(iterator.datum_index);
@@ -5027,7 +5033,8 @@ void players_update_before_game(
 							players_respawn_network_coop(TRUE);
 						}
 					}
-					else if (!players_globals->all_dead && stubbs_hs_player_respawn_enabled()) /* port: Stubbs player_enable_respawn */
+					else if (!players_globals->all_dead && stubbs_hs_player_respawn_enabled() && /* port: Stubbs player_enable_respawn */
+						spv3_coop_player_may_respawn(iterator.datum_index)) /* port: SPV3 Firefight shared Team Lives */
 						main_respawn(players_globals->respawn_failed);
 				}
 			}

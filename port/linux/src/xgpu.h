@@ -356,7 +356,14 @@ BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination
 y, width, height (the window's, row 0 at the bottom), turned the right way
 up: as it is (SDR), or, with scale more than 0, made linear and scaled by
 it (an HDR display's scRGB framebuffer: scale is its SDR white) */
+/* HDR present/tone_map ... */
 BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale);
+
+/* SPV3 visor / thermal / reflex / sprint post-process pass (visr, visr_flare,
+thermal, reflex, sprint) over the 3D view in place */
+BOOL xgpu_post_spv3(GLuint source, GLuint source_texture, GLuint destination, GLenum format,
+	unsigned long width, unsigned long height, const GLint corners[4],
+	const float params[4], float sprint, float time_sec);
 
 /* Android: a vertex (indices 0) or index (1) buffer resource whose size
 bytes the game wrote once and will not write again, drawn from a GL buffer

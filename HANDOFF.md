@@ -3,7 +3,7 @@
 ## 1. Project Identity & Snapshot
 
 - **Project Name**: **OpenConfluence** (`OpenCE Confluence`)
-- **Current Version**: **`0.3.4`**
+- **Current Version**: **`0.4.0`**
 - **Current Windows Binary**: [`build/windows/OpenConfluence.exe`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/build/windows/OpenConfluence.exe) (built cleanly via `ninja windows` with `0` warnings)
 - **Clean Workspace Verification**:
   - `0` running `OpenConfluence` background processes
@@ -71,7 +71,7 @@ Compared against upstream OpenCE `STOCK`, `OpenCE - Confluence` has **32 added s
 #### Core Confluence, Modes, Map Catalog & Launchpad
 - [`port/linux/game/confluence_modes.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/game/confluence_modes.h) / `confluence_modes.c`, [`port/linux/include/confluence_bridge.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/include/confluence_bridge.h)
   - Title mode enum: `_confluence_mode_opence = 0`, `_confluence_mode_spv3 = 1`, `_confluence_mode_stubbs = 2`.
-  - Isolated network protocol namespaces (`CONFLUENCE_NET_VERSION_SPV3 = 11U`, `CONFLUENCE_NET_VERSION_STUBBS = 12U`), intentionally below `HALO_PORT_NETWORK_VERSION_OLDEST` (`43`) so vanilla OpenCE `v43`–`v44` clients ignore them without triggering false update prompts.
+  - Isolated network protocol namespaces (`CONFLUENCE_NET_VERSION_SPV3 = 14U`, `CONFLUENCE_NET_VERSION_STUBBS = 12U`), intentionally below `HALO_PORT_NETWORK_VERSION_OLDEST` (`43`) so vanilla OpenCE `v43`–`v44` clients ignore them without triggering false update prompts.
 - [`port/linux/game/confluence_maps.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/game/confluence_maps.h) / `confluence_maps.c`
   - Catalogs SPV3 Campaign (`0x6800`), SPV3 Firefight (`0x6A00`), Stubbs Co-op (`0x6C00`), and Stubbs Versus (`0x6E00`) into isolated 256-slot display index ranges clear of vanilla OpenCE / Custom Edition (`0x4000`–`0x6400`) and menu string tables (`0x7000+`).
 - [`port/linux/src/launchpad_art.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/src/launchpad_art.h) / `launchpad_art.c`
@@ -130,9 +130,9 @@ Compared against upstream OpenCE `STOCK`, `OpenCE - Confluence` has **32 added s
 
 ## 5. Semantic Versioning Locations
 
-Per the global SemVer rule, keep all three version definitions synchronized on every build/release increment (current version: **`0.3.4`**):
-- [`port/linux/game/confluence_modes.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/game/confluence_modes.h#L13) (`#define OPENCONFLUENCE_VERSION "0.3.4"`)
-- [`port/linux/include/confluence_bridge.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/include/confluence_bridge.h#L11) (`#define OPENCONFLUENCE_VERSION "0.3.4"`)
+Per the global SemVer rule, keep all three version definitions synchronized on every build/release increment (current version: **`0.4.0`**):
+- [`port/linux/game/confluence_modes.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/game/confluence_modes.h#L13) (`#define OPENCONFLUENCE_VERSION "0.4.0"`)
+- [`port/linux/include/confluence_bridge.h`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/linux/include/confluence_bridge.h#L11) (`#define OPENCONFLUENCE_VERSION "0.4.0"`)
 - [`port/windows/halo.rc`](file:///C:/Users/LeviB/Projects/OpenCE%20-%20Confluence/port/windows/halo.rc#L6-L23) (`FILEVERSION`, `PRODUCTVERSION`, `FileVersion`, `ProductVersion`)
 
 ---
@@ -190,7 +190,7 @@ Output binary: `build\windows\OpenConfluence.exe`.
 
 ---
 
-## 8. Milestone History & Current Status (`v0.2.4` -> `v0.3.4`)
+## 8. Milestone History & Current Status (`v0.2.4` -> `v0.4.0`)
 
 - **`v0.2.4` -> `v0.2.5`**: Stubbs menu/level-select fixes, multiline map names & preview panels, `a10_plaza` intro title cards & NPC timing, `a30_greenhouse` fixes, retro 1950s HUD polish, and post-cutscene melee animation loop fix.
 - **`v0.2.6` -> `v0.2.7`**: SPV3 co-op/UI fixes, Stubbs fixes, BSP cutscene transition crash fix, and full vanilla OpenCE `v44` parity check.
@@ -205,7 +205,8 @@ Output binary: `build\windows\OpenConfluence.exe`.
 - **`v0.3.1`**: Hardened `.gitignore` to strictly block all game assets/images/logs/configs, switched CI workflows to manual `workflow_dispatch`, fixed `tools/ci_build.py` Windows symbol path (`OpenConfluence.pdb`), initialized clean `main` Git repository on `SutlabSol/OpenCE-Confluence`, and packaged complete asset-free Windows release `OpenConfluence-v0.3.1-windows-x86.zip`.
 - **`v0.3.2`**: Fixed SPV3 Pillar of Autumn (`spv3a10.yelo`) Bridge crash from stale `object_name_list` handles on auto-deleted `cryo_14`..`cryo_17` cryotubes, restored 42 disabled rotational explosion particle systems and >8-page sprite batch continuation for SPV3 effects, added a dedicated Stubbs-only `STUBBS CONTENT IMPORTER` screen (while fixing the duplicate `PICK .ZIP...` button in Content Setup), switched release builds to `--release --portable` (SSE2 universal compatibility, fixing `0xC000001D` illegal instruction crashes on Intel/older CPUs), and re-targeted the startup update prompt & self-updater to `SutlabSol/OpenCE-Confluence` with `config.toml` preservation.
 - **`v0.3.3`**: Fixed XISO first-launch extraction failing with "Could not create .../Game Maps/maps." on Windows by removing pre-created empty `maps/` folders, allowing `xiso_extract_maps` to replace an existing empty `maps/` directory, checking that `maps/` is non-empty before skipping extraction, and auto-recovering stranded `maps.partial/` extractions on launch.
-- **`v0.3.4` (Current)**: Fixed the NULL HUD bitmap crash (`xbox_texture_cache.c` / `hud.c`) affecting SPV3 co-op and Firefight, wired SPV3 Firefight co-op class selection (`loadout_f`), joiner loadouts, fast 1s spawns, and solo `respawn_player` handling (`CONFLUENCE_NET_VERSION_SPV3 = 13U`), fixed SPV3/Stubbs map prefixes in the server browser, added 3-second co-op next-mission auto-advance, fixed joiner cutscene animations and duplicate scenario units alongside a late-join `cluster_index == NONE` guard, and enabled the classic Xbox "glowy halo" loading screen for SPV3, Custom Edition, and Stubbs mission loads.
+- **`v0.3.4`**: Fixed the NULL HUD bitmap crash (`xbox_texture_cache.c` / `hud.c`) affecting SPV3 co-op and Firefight, wired SPV3 Firefight co-op class selection (`loadout_f`), joiner loadouts, fast 1s spawns, and solo `respawn_player` handling (`CONFLUENCE_NET_VERSION_SPV3 = 13U`), fixed SPV3/Stubbs map prefixes in the server browser, added 3-second co-op next-mission auto-advance, fixed joiner cutscene animations and duplicate scenario units alongside a late-join `cluster_index == NONE` guard, and enabled the classic Xbox "glowy halo" loading screen for SPV3, Custom Edition, and Stubbs mission loads.
+- **`v0.4.0` (Current)**: Added the ranked Co-op Campaign & Firefight scoreboard (`F1` / `Back`: Kills, Assists within 8s, Deaths, Ping, Team Total), fixed SPV3 radar sweep additive blending & 16-slot motion-sensor prioritization, isolated per-player Battle Rifle / SOCOM BR firing modes in Firefight & Campaign (`CONFLUENCE_NET_VERSION_SPV3 = 14U`), fixed Firefight host respawn loadouts & out-of-lives spectator enforcement, fixed cutscene NPC facing/duplicates, enabled profile armor colors & SPV3 armor permutations on spawn, wired instant manual checkpoints & `player0_global` / trigger volume recovery, fixed client gravity grenade loop cleanup, and added multi-player SPV3 armor abilities (`control_touched` pickups, per-player flashlights) with native OpenGL VISR/Thermal/Reflex/Sprint post-processing.
 
 ---
 

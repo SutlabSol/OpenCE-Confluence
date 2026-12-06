@@ -38,6 +38,7 @@ It runs the compiled C engine natively through OpenGL and SDL3 (not an emulator)
 ### 2. Halo SPV3
 - **Native `.yelo` playback**: runs SPV3 campaign missions natively inside OpenCE without relying on the original launcher.
 - **Online Co-op & Firefight**: host or join SPV3 campaigns and Firefight arenas with configurable shared team lives (`spv3.firefight_lives`, `0` for infinite), four co-op difficulties (*Normal*, *Heroic*, *Legendary*, *Noble*), sprint/shield HUD feedback, and SPV3 menu typography.
+- **Co-op enhancements & scoreboard**: press `F1` (`Back` on gamepad) to view the ranked Co-op Campaign and Firefight scoreboard (Kills, Assists, Deaths, Ping, and Team Total), per-player Battle Rifle / SOCOM BR firing modes, multi-player SPV3 armor abilities with native VISR/Thermal/Reflex/Sprint post-processing, and player profile armor colors.
 - **Exclusive browser**: lists only SPV3 Co-op & Firefight sessions.
 
 ### 3. Stubbs the Zombie in Rebel Without a Pulse (PC)
@@ -77,7 +78,7 @@ It runs the compiled C engine natively through OpenGL and SDL3 (not an emulator)
 2. Extract the entire archive into its own folder—keep `OpenConfluence.exe`, `SDL3.dll`, `brokers.txt`, `masters.txt`, and `config.toml` together.
 3. Optional checksum verification in PowerShell:
    ```powershell
-   Get-FileHash .\OpenConfluence-v0.3.4-windows-x86.zip -Algorithm SHA256
+   Get-FileHash .\OpenConfluence-v0.4.0-windows-x86.zip -Algorithm SHA256
    ```
 4. Launch `OpenConfluence.exe` and follow the on-screen **Launchpad / Content Setup** prompts for the games you own.
 

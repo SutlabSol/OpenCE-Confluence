@@ -49,6 +49,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_console_vars.h"
 #include <xtl.h>
 #include "rasterizer/xbox/rasterizer_xbox_pixel_shader.h"
+#include "confluence_modes.h" /* port: port/linux/game/confluence_modes.c */
 
 /* ---------- constants */
 
@@ -385,10 +386,13 @@ void _rasterizer_hud_motion_sensor_blip_end(
 				global_d3d_device,
 				D3DRS_SRCBLEND,
 				D3DBLEND_ONE);
+			/* port: SPV3's alpha-ring sweeper texture has zero alpha across the
+			interior disk, which with D3DBLEND_SRCALPHA erases every blip until
+			the ring passes over it; blend additively so blips stay visible. */
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_DESTBLEND,
-				D3DBLEND_SRCALPHA);
+				confluence_is_spv3_map(NULL) ? D3DBLEND_ONE : D3DBLEND_SRCALPHA);
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_BLENDOP,
@@ -448,8 +452,8 @@ void _rasterizer_hud_motion_sensor_blip_end(
 			IDirect3DDevice8_SetVertexData4f(
 				global_d3d_device,
 				9,
-				0.4588f,
-				0.7294f,
+				confluence_is_spv3_map(NULL) ? 0.58f : 0.4588f,
+				confluence_is_spv3_map(NULL) ? 0.86f : 0.7294f,
 				1.0f,
 				1.0f);
 			half_scale = scale * 0.5f;
@@ -474,10 +478,13 @@ void _rasterizer_hud_motion_sensor_blip_end(
 				global_d3d_device,
 				D3DRS_SRCBLEND,
 				D3DBLEND_ZERO);
+			/* port: SPV3's alpha-ring sweeper texture has zero alpha across the
+			interior disk, which with D3DBLEND_SRCALPHA erases every blip until
+			the ring passes over it; blend additively so blips stay visible. */
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_DESTBLEND,
-				D3DBLEND_SRCALPHA);
+				confluence_is_spv3_map(NULL) ? D3DBLEND_ONE : D3DBLEND_SRCALPHA);
 
 			csmemset(&pixel_shader, 0, sizeof(pixel_shader));
 			pixel_shader.texture_modes = 1;

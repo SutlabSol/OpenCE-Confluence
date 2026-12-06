@@ -536,8 +536,10 @@ static boolean actor_state_apply(
 		real dx = state->position.x - unit->object.position.x;
 		real dy = state->position.y - unit->object.position.y;
 		real dz = state->position.z - unit->object.position.z;
+		real dot_fwd = dot_product3d(&forward, &unit->object.forward);
 
-		if (dx * dx + dy * dy + dz * dz > REMOTE_CORRECTION_TOLERANCE * REMOTE_CORRECTION_TOLERANCE &&
+		if ((dx * dx + dy * dy + dz * dz > REMOTE_CORRECTION_TOLERANCE * REMOTE_CORRECTION_TOLERANCE ||
+			dot_fwd < 0.996f) &&
 			network_objects_reconcile(state->unit_index, &state->position, &forward, &up, &velocity, NULL,
 				REMOTE_BLEND_DISTANCE, _network_vehicle_write_state))
 		{

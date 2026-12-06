@@ -53,6 +53,16 @@ void opensauce_map_on_load(
 void opensauce_map_dispose(
 	void);
 
+void opensauce_hs_tick(
+	void);
+
+void opensauce_hs_get_local_postprocess(
+	real *visr,
+	real *visr_flare,
+	real *thermal,
+	real *reflex,
+	real *sprint);
+
 boolean opensauce_open_scripted_ui_widget(
 	char const *widget_name);
 

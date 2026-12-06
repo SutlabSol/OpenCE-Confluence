@@ -388,6 +388,10 @@ boolean players_coop_waiting_to_start(
 /* port: the co-op host's bringto command: everyone comes to the host */
 boolean players_coop_bring_to_host(
 	void);
+/* port: paint a co-op player's unit in their profile color */
+void players_coop_color_unit(
+	long unit_index,
+	real_rgb_color const *color);
 /* port: TRUE if `position` is inside a switch trigger for the BSP that is
 loaded. A player left there switches the level on the next tick. */
 boolean player_position_switches_bsp(

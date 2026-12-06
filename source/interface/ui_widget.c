@@ -3439,7 +3439,7 @@ static void event_handler_dispatch(
 	if (TEST_FLAG(handler->flags, _event_handler_run_scenario_script_bit) &&
 		handler->script[0])
 	{
-		/* port: SPV3 Firefight co-op clients send loadout choices to host instead of running HS locally */
+		/* port: SPV3 co-op intercepts client loadouts & manual pause-menu checkpoints */
 		if (spv3_coop_client_handle_widget_script(handler->script))
 			close_all = TRUE;
 		else if (!hs_evaluate_by_name(handler->script))

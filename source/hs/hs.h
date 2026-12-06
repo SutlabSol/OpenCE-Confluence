@@ -207,6 +207,8 @@ void hs_runtime_port_scenario_global_set(
 	long value);
 void hs_runtime_port_sleep_script(
 	char const *script_name);
+void hs_runtime_port_wake_script(
+	char const *script_name);
 char const *hs_runtime_get_executing_thread_name(
 	void);
 boolean hs_wake_by_name(

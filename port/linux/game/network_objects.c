@@ -361,6 +361,9 @@ rest (NONE: not since it was told of), to send it to every client
 (REST_STATE_REPEATS) */
 static boolean objects_host_state_moving[MAXIMUM_TRACKED_OBJECTS];
 static long objects_host_rest_times[MAXIMUM_TRACKED_OBJECTS];
+static real_point3d objects_host_sent_pos[MAXIMUM_TRACKED_OBJECTS];
+static real_vector3d objects_host_sent_fwd[MAXIMUM_TRACKED_OBJECTS];
+static boolean objects_host_sent_valid[MAXIMUM_TRACKED_OBJECTS];
 /* ... what each unit's inventory was last sent as (in all, and its weapons
 and grenades), when to every client, and when its ammunition alone last
 changed (NONE: not since); when it last carried anything (NONE: never) */
@@ -840,6 +843,30 @@ static void network_objects_vehicle_writing(
 		biped_riding_vehicle_writing(object_index);
 }
 
+/* port: keep non-player non-vehicle units (e.g. suspended cutscene bipeds
+like Keyes & Cortana rotated via object_teleport) facing the host's orientation
+so client biped_update() does not rotate them back to their spawn facing */
+static void distributed_sync_unit_facing(
+	long object_index,
+	real_vector3d const *forward)
+{
+	struct object_datum *object = object_get(object_index);
+	struct unit_datum *unit;
+
+	if (!TEST_FLAG(_object_mask_unit, object->object.type) || object->object.type == _object_type_vehicle)
+		return;
+	unit = unit_get(object_index);
+	if (unit->unit.player_index != NONE || distributed_unit_driven_here(object_index))
+		return;
+	unit->unit.desired_facing_vector = *forward;
+	unit->unit.desired_aiming_vector = *forward;
+	unit->unit.desired_looking_vector = *forward;
+	unit->unit.aiming_vector = *forward;
+	unit->unit.looking_vector = *forward;
+	if (cinematic_in_progress() && TEST_FLAG(object->object.flags, _object_at_rest_bit))
+		SET_FLAG(unit->unit.flags, _unit_suspended_bit, TRUE);
+}
+
 /* (the transform checked) */
 static void distributed_object_move(
 	long object_index,
@@ -863,6 +890,7 @@ static void distributed_object_move(
 	distributed_body_unfix_pose(object_index);
 	network_objects_vehicle_writing(object_index, kind);
 	object_set_position(object_index, position, forward, up);
+	distributed_sync_unit_facing(object_index, forward);
 	network_objects_vehicle_written(object_index, &before, &before_forward, &before_up, kind);
 	if (velocity)
 		object->object.translational_velocity = *velocity;
@@ -941,6 +969,7 @@ boolean network_objects_reconcile(
 		distributed_body_unfix_pose(object_index);
 		network_objects_vehicle_writing(object_index, kind);
 		object_set_position(object_index, &blended, &valid_forward, &valid_up);
+		distributed_sync_unit_facing(object_index, &valid_forward);
 		network_objects_vehicle_written(object_index, &before, &before_forward, &before_up, kind);
 		if (!distributed_object_follows_host(object_index))
 			render_interpolation_correct_object(object_index, &offset);
@@ -1620,22 +1649,49 @@ static void distributed_host_send_states(
 	long step;
 	short machine_number;
 
-	/* the moving ones, and those at rest now that were not */
+	/* the moving ones, and those at rest now that were not (or resting units rotated/teleported in place) */
 	for (absolute_index = 0; absolute_index < told_count; absolute_index++)
 	{
 		long object_index = distributed_host_placed_object(absolute_index);
 		boolean was_moving = objects_host_state_moving[absolute_index];
+		struct object_datum *object;
 		boolean at_rest;
+		boolean transform_changed = FALSE;
 
 		objects_host_state_moving[absolute_index] = FALSE;
 		if (object_index == NONE)
+		{
+			objects_host_sent_valid[absolute_index] = FALSE;
 			continue;
-		at_rest = TEST_FLAG(object_get(object_index)->object.flags, _object_at_rest_bit);
+		}
+		object = object_get(object_index);
+		at_rest = TEST_FLAG(object->object.flags, _object_at_rest_bit);
 		objects_host_state_moving[absolute_index] = !at_rest;
 		if (at_rest && was_moving)
 			objects_host_rest_times[absolute_index] = game_time_get();
-		if (at_rest && !distributed_host_rest_state_due(absolute_index))
+		if (at_rest)
+		{
+			if (!objects_host_sent_valid[absolute_index])
+				transform_changed = TRUE;
+			else
+			{
+				real ddx = object->object.position.x - objects_host_sent_pos[absolute_index].x;
+				real ddy = object->object.position.y - objects_host_sent_pos[absolute_index].y;
+				real ddz = object->object.position.z - objects_host_sent_pos[absolute_index].z;
+				real fdot = object->object.forward.i * objects_host_sent_fwd[absolute_index].i +
+					object->object.forward.j * objects_host_sent_fwd[absolute_index].j +
+					object->object.forward.k * objects_host_sent_fwd[absolute_index].k;
+				if (ddx * ddx + ddy * ddy + ddz * ddz > 1e-4f || fdot < 0.9995f)
+					transform_changed = TRUE;
+			}
+			if (transform_changed)
+				objects_host_rest_times[absolute_index] = game_time_get();
+		}
+		if (at_rest && !transform_changed && !distributed_host_rest_state_due(absolute_index))
 			continue;
+		objects_host_sent_pos[absolute_index] = object->object.position;
+		objects_host_sent_fwd[absolute_index] = object->object.forward;
+		objects_host_sent_valid[absolute_index] = TRUE;
 		distributed_state_from_object(object_index, &states[state_count]);
 		kinds[state_count++] = at_rest ? _host_state_to_all : _host_state_moving;
 	}
@@ -2679,6 +2735,7 @@ void network_objects_handle_synchronized(
 		objects_client_failed_time = NONE;
 		objects_client_retry_ticks = CLIENT_RETRY_TICKS;
 	}
+	objects_client_check_all = TRUE;
 	objects_client_synchronized = TRUE;
 }
 
@@ -3841,6 +3898,7 @@ void network_objects_reverted(
 	{
 		objects_host_state_moving[absolute_index] = FALSE;
 		objects_host_rest_times[absolute_index] = NONE;
+		objects_host_sent_valid[absolute_index] = FALSE;
 		objects_host_inventories[absolute_index].carried_time = NONE;
 		objects_host_inventories[absolute_index].ammunition_time = NONE;
 		objects_client_dead[absolute_index].object_index = NONE;

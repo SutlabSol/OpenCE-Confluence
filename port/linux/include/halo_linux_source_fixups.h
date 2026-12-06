@@ -114,6 +114,10 @@ void halo_screen_anti_alias(short x0, short y0, short x1, short y1);
 /* display.hdr's tone mapping of a window's 3D view, before its
 anti-aliasing (source/render/render.c) */
 void halo_screen_tone_map(short x0, short y0, short x1, short y1);
+/* SPV3 visor / thermal / reflex / sprint post-process pass over the 3D view,
+before the HUD and menus (port/linux/src/d3d8_gl.c) */
+void halo_screen_spv3_postprocess(short x0, short y0, short x1, short y1,
+	float visr, float visr_flare, float thermal, float reflex, float sprint);
 /* network.client_timeout_seconds, in milliseconds (port/linux/src/port_config.c) */
 unsigned long network_client_timeout_milliseconds(void);
 /* a dedicated server (halo --server: port/linux/src/server_mode.c,

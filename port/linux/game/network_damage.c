@@ -2768,9 +2768,9 @@ void network_damage_handle_events(
 			long object_index = event->object_index;
 
 			/* (one made in the game, at an index of its own here: this machine's
-			copy at the damage, within its reach, an explosion's its radius) */
-			if (distributed_object_index_valid(object_index) && !static_target(object_index) &&
-				!object_try_and_get_and_verify_type(object_index, _object_mask_all))
+			copy at the damage, within its reach, an explosion's its radius — even
+			if another synced object occupies that slot on the client) */
+			if (distributed_object_index_valid(object_index) && !static_target(object_index))
 			{
 				real reach = REPORT_IMPACT_TOLERANCE;
 

@@ -34,6 +34,7 @@ Only the host runs the AI, so all of this is the host's.
 #include "ai/actors.h"
 #include "ai/ai_scenario_definitions.h"
 #include "ai/encounters.h"
+#include "cutscene/cinematics.h"
 #include "game/game.h"
 #include "game/game_allegiance.h"
 #include "game/players.h"
@@ -443,8 +444,9 @@ short coop_enemies_extra_count(
 	struct encounter_datum *encounter;
 	long extra, room;
 	short players;
+	long reserved_actors;
 
-	if (count <= 0 || !coop_enemies_on())
+	if (count <= 0 || !coop_enemies_on() || cinematic_in_progress())
 		return 0;
 	encounter = encounter_get(encounter_index);
 	if (!game_team_is_enemy(_game_team_player, encounter->team_index))
@@ -459,7 +461,7 @@ short coop_enemies_extra_count(
 		extra = ((long)count * coop_enemies.percent * (players - 1) + 50) / 100;
 		extra = MIN(extra, (long)count * (COOP_ENEMIES_MAXIMUM_GROWTH - 1));
 	}
-	long reserved_actors = confluence_is_spv3_firefight_map(NULL) ? 320L : (long)COOP_ENEMIES_LEVEL_ACTORS;
+	reserved_actors = confluence_is_spv3_firefight_map(NULL) ? 320L : (long)COOP_ENEMIES_LEVEL_ACTORS;
 
 	room = MAXIMUM_ACTORS - reserved_actors - actor_data->actual_count;
 	return (short)PIN(extra, 0, MAX(room, 0));

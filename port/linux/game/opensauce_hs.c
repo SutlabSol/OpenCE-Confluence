@@ -45,6 +45,7 @@ enum
 	OPENSAUCE_TAG_GROUP_AVTC = 'avtc',
 	OPENSAUCE_TAG_GROUP_SCNR = 'scnr',
 	OPENSAUCE_TAG_GROUP_DELA = 'DeLa',
+	OPENSAUCE_TAG_GROUP_EFPC = 'efpc',
 	OPENSAUCE_YELO_GELO_REF_OFFSET = 0x04,
 	OPENSAUCE_YELO_UI_WIDGETS_OFFSET = 0x68,
 	OPENSAUCE_YELO_GRAVITY_SCALE_OFFSET = 0x84,
@@ -53,9 +54,21 @@ enum
 	OPENSAUCE_SCNR_BSP_MODIFIERS_OFFSET = 0x508,
 	OPENSAUCE_YELO_UI_WIDGET_STRIDE = 0x4C,
 	OPENSAUCE_YELO_UI_WIDGET_TAG_REF_OFFSET = 0x20,
+	OPENSAUCE_EFPC_INSTANCES_BLOCK_OFFSET = 0x24,
+	OPENSAUCE_EFPC_INSTANCE_STRIDE = 116,
 	OPENSAUCE_MAX_UI_WIDGETS = 128,
 	OPENSAUCE_MAX_PP_EFFECTS = 128,
 	OPENSAUCE_MAX_RUNTIME_VECTORS = 64,
+};
+
+enum opensauce_pp_kind
+{
+	_opensauce_pp_kind_none = 0,
+	_opensauce_pp_kind_visr,
+	_opensauce_pp_kind_visr_flare,
+	_opensauce_pp_kind_thermal,
+	_opensauce_pp_kind_reflex,
+	_opensauce_pp_kind_sprint,
 };
 
 #define OPENSAUCE_DEFAULT_GRAVITY 0.0035651792f
@@ -72,6 +85,11 @@ struct opensauce_pp_effect_state
 {
 	boolean active;
 	real fade;
+	real fade_start;
+	real fade_target;
+	real fade_duration;
+	real fade_elapsed;
+	byte kind;
 };
 
 struct opensauce_runtime_vector
@@ -105,7 +123,8 @@ real opensauce_pp_motion_blur_amount = 0.0f;
 long opensauce_speed_hack_log_level = 0;
 long opensauce_vehicle_incremental_rate = 0;
 long opensauce_biped_incremental_rate = 0;
-long opensauce_projectile_incremental_rate = 0;
+/* SPV3 uses projectile_incremental_rate=15 for Chief's default _spv3 armor permutation (0 = _h1). */
+long opensauce_projectile_incremental_rate = 15;
 long opensauce_oddball_baseline_rate = 0;
 long opensauce_local_player_update_rate = 0;
 long opensauce_local_player_log_level = 0;
@@ -159,6 +178,81 @@ static int opensauce_stricmp(
 			return (int)ca - (int)cb;
 	}
 	return (int)(unsigned char)tolower((unsigned char)*a) - (int)(unsigned char)tolower((unsigned char)*b);
+}
+
+static boolean opensauce_stristr(
+	char const *haystack,
+	char const *needle)
+{
+	size_t nlen;
+	char const *p;
+
+	if (!haystack || !needle || !*needle)
+		return FALSE;
+	nlen = strlen(needle);
+	for (p = haystack; *p; p++)
+	{
+		size_t i;
+
+		for (i = 0; i < nlen && p[i]; i++)
+		{
+			if (tolower((unsigned char)p[i]) != tolower((unsigned char)needle[i]))
+				break;
+		}
+		if (i == nlen)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static boolean opensauce_cache_slice(
+	byte const *tag_cache,
+	unsigned long loaded_bytes,
+	uint32_t address,
+	uint32_t size,
+	byte const **out_ptr);
+
+static void opensauce_load_efpc_instances(
+	byte const *tag_cache,
+	unsigned long loaded_bytes,
+	uint32_t data_addr)
+{
+	byte const *efpc = NULL;
+	uint32_t count = 0;
+	uint32_t addr = 0;
+	byte const *insts = NULL;
+	uint32_t i;
+
+	if (!opensauce_cache_slice(tag_cache, loaded_bytes, data_addr, 0x30U, &efpc))
+		return;
+	memcpy(&count, efpc + OPENSAUCE_EFPC_INSTANCES_BLOCK_OFFSET, sizeof(count));
+	memcpy(&addr, efpc + OPENSAUCE_EFPC_INSTANCES_BLOCK_OFFSET + 4U, sizeof(addr));
+	if (count == 0 || count > OPENSAUCE_MAX_PP_EFFECTS)
+		return;
+	if (!opensauce_cache_slice(tag_cache, loaded_bytes, addr,
+		count * OPENSAUCE_EFPC_INSTANCE_STRIDE, &insts))
+		return;
+
+	for (i = 0; i < count; i++)
+	{
+		byte const *elem = insts + (size_t)i * OPENSAUCE_EFPC_INSTANCE_STRIDE;
+		char name[32];
+		byte kind = _opensauce_pp_kind_none;
+
+		memcpy(name, elem, 31);
+		name[31] = '\0';
+		if (opensauce_stristr(name, "flare"))
+			kind = _opensauce_pp_kind_visr_flare;
+		else if (opensauce_stristr(name, "visr"))
+			kind = _opensauce_pp_kind_visr;
+		else if (opensauce_stristr(name, "thermal"))
+			kind = _opensauce_pp_kind_thermal;
+		else if (opensauce_stristr(name, "reflex"))
+			kind = _opensauce_pp_kind_reflex;
+		else if (opensauce_stristr(name, "sprint"))
+			kind = _opensauce_pp_kind_sprint;
+		opensauce_pp_effects[i].kind = kind;
+	}
 }
 
 static long opensauce_real_to_hs(
@@ -377,6 +471,11 @@ void opensauce_map_on_load(
 					opensauce_map_is_active = TRUE;
 			}
 		}
+		else if (group_tag == OPENSAUCE_TAG_GROUP_EFPC)
+		{
+			opensauce_map_is_active = TRUE;
+			opensauce_load_efpc_instances(tag_cache, loaded_bytes, data_addr);
+		}
 		else if (group_tag == OPENSAUCE_TAG_GROUP_YELO && !yelo_loaded)
 		{
 			byte const *yelo = NULL;
@@ -439,6 +538,100 @@ void opensauce_map_dispose(
 	opensauce_bsp_sets_dispose();
 	opensauce_transforms_dispose();
 	opensauce_reset_runtime_state();
+}
+
+void opensauce_hs_tick(
+	void)
+{
+	long i;
+
+	for (i = 0; i < OPENSAUCE_MAX_PP_EFFECTS; i++)
+	{
+		struct opensauce_pp_effect_state *st = &opensauce_pp_effects[i];
+
+		if (st->fade_duration > 0.0f && st->fade_elapsed < st->fade_duration)
+		{
+			real t;
+
+			st->fade_elapsed += (1.0f / 30.0f);
+			t = st->fade_elapsed / st->fade_duration;
+			if (t >= 1.0f)
+			{
+				t = 1.0f;
+				st->fade = st->fade_target;
+				st->fade_duration = 0.0f;
+			}
+			else
+			{
+				st->fade = st->fade_start + (st->fade_target - st->fade_start) * t;
+			}
+			if (t >= 1.0f && st->fade_target <= 0.01f)
+				st->active = FALSE;
+		}
+	}
+}
+
+void opensauce_hs_get_local_postprocess(
+	real *visr,
+	real *visr_flare,
+	real *thermal,
+	real *reflex,
+	real *sprint)
+{
+	real v = 0.0f, vf = 0.0f, th = 0.0f, rx = 0.0f, sp = 0.0f;
+	long i;
+
+	if (visr) *visr = 0.0f;
+	if (visr_flare) *visr_flare = 0.0f;
+	if (thermal) *thermal = 0.0f;
+	if (reflex) *reflex = 0.0f;
+	if (sprint) *sprint = 0.0f;
+
+	if (!opensauce_map_is_active)
+		return;
+
+	if (spv3_coop_get_local_postprocess(&v, &vf, &th, &rx, &sp))
+	{
+		if (visr) *visr = v;
+		if (visr_flare) *visr_flare = vf;
+		if (thermal) *thermal = th;
+		if (reflex) *reflex = rx;
+		if (sprint) *sprint = sp;
+		return;
+	}
+
+	for (i = 0; i < OPENSAUCE_MAX_PP_EFFECTS; i++)
+	{
+		struct opensauce_pp_effect_state const *st = &opensauce_pp_effects[i];
+		real strength;
+
+		if (!st->active || st->kind == _opensauce_pp_kind_none)
+			continue;
+		strength = PIN(st->fade, 0.0f, 1.0f);
+		switch (st->kind)
+		{
+		case _opensauce_pp_kind_visr:
+			if (strength > v) v = strength;
+			break;
+		case _opensauce_pp_kind_visr_flare:
+			if (st->fade > vf) vf = PIN(st->fade, 0.0f, 1.0f);
+			break;
+		case _opensauce_pp_kind_thermal:
+			if (strength > th) th = strength;
+			break;
+		case _opensauce_pp_kind_reflex:
+			if (strength > rx) rx = strength;
+			break;
+		case _opensauce_pp_kind_sprint:
+			if (strength > sp) sp = strength;
+			break;
+		}
+	}
+	if (visr) *visr = v;
+	if (visr_flare) *visr_flare = vf;
+	if (thermal) *thermal = th;
+	if (reflex) *reflex = rx;
+	if (sprint) *sprint = sp;
 }
 
 /* ---------- HS evaluators (26 functions) */
@@ -754,7 +947,16 @@ void opensauce_hs_pp_set_effect_instance_active_evaluate(
 		short idx = args[0].short_value;
 
 		if (idx >= 0 && idx < OPENSAUCE_MAX_PP_EFFECTS)
-			opensauce_pp_effects[idx].active = args[1].boolean_value ? TRUE : FALSE;
+		{
+			boolean active = args[1].boolean_value ? TRUE : FALSE;
+
+			opensauce_pp_effects[idx].active = active;
+			if (!active && opensauce_pp_effects[idx].fade_duration <= 0.0f)
+				opensauce_pp_effects[idx].fade = 0.0f;
+			else if (active && opensauce_pp_effects[idx].fade <= 0.0f &&
+				opensauce_pp_effects[idx].fade_duration <= 0.0f)
+				opensauce_pp_effects[idx].fade = 1.0f;
+		}
 		hs_return(thread_index, 0);
 	}
 }
@@ -770,11 +972,26 @@ void opensauce_hs_pp_set_effect_instance_fade_evaluate(
 	if (args)
 	{
 		short idx = args[0].short_value;
+		real start_val = args[1].real_value;
+		real end_val = args[2].real_value;
+		real duration = args[3].real_value;
 
-		(void)args[1].real_value;
-		(void)args[3].real_value;
 		if (idx >= 0 && idx < OPENSAUCE_MAX_PP_EFFECTS)
-			opensauce_pp_effects[idx].fade = args[2].real_value;
+		{
+			if (duration > 0.02f)
+			{
+				opensauce_pp_effects[idx].fade_start = start_val;
+				opensauce_pp_effects[idx].fade_target = end_val;
+				opensauce_pp_effects[idx].fade_duration = duration;
+				opensauce_pp_effects[idx].fade_elapsed = 0.0f;
+				opensauce_pp_effects[idx].fade = start_val;
+			}
+			else
+			{
+				opensauce_pp_effects[idx].fade_duration = 0.0f;
+				opensauce_pp_effects[idx].fade = end_val;
+			}
+		}
 		hs_return(thread_index, 0);
 	}
 }
@@ -887,7 +1104,7 @@ void opensauce_hs_unit_data_get_integer_evaluate(
 			else if (opensauce_stricmp(key, "vehicle_seat_index") == 0)
 				result = (long)(unsigned short)unit->unit.parent_seat_index;
 			else if (opensauce_stricmp(key, "zoom_level") == 0)
-				result = (long)(signed char)unit->unit.current_zoom_level;
+				result = (long)(unsigned char)unit->unit.current_zoom_level;
 		}
 		hs_return(thread_index, result);
 	}
@@ -1069,6 +1286,14 @@ void opensauce_hs_weapon_data_trigger_set_real_evaluate(
 
 		if (weapon && weapon->definition_index != NONE && key)
 		{
+			char const *wname = tag_get_name(weapon->definition_index);
+
+			if (spv3_coop_note_host_weapon_trigger(weapon->definition_index, wname, trigger_index, key, subkey, val))
+			{
+				hs_return(thread_index, 0);
+				return;
+			}
+			{
 			struct weapon_definition *def = (struct weapon_definition *)tag_get(
 				WEAPON_DEFINITION_TAG, weapon->definition_index);
 
@@ -1093,6 +1318,7 @@ void opensauce_hs_weapon_data_trigger_set_real_evaluate(
 				{
 					trigger->spew_time = val;
 				}
+			}
 			}
 		}
 		hs_return(thread_index, 0);

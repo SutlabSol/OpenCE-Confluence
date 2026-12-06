@@ -4,8 +4,8 @@ of the executable */
 1 ICON "opence-icon.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,3,4,0
-PRODUCTVERSION 0,3,4,0
+FILEVERSION 0,4,0,0
+PRODUCTVERSION 0,4,0,0
 FILEOS 0x4
 FILETYPE 0x1
 {
@@ -15,11 +15,11 @@ FILETYPE 0x1
     {
       VALUE "CompanyName", "OpenCE Confluence"
       VALUE "FileDescription", "OpenCE Confluence"
-      VALUE "FileVersion", "0.3.4"
+      VALUE "FileVersion", "0.4.0"
       VALUE "InternalName", "OpenConfluence"
       VALUE "OriginalFilename", "OpenConfluence.exe"
       VALUE "ProductName", "OpenCE Confluence"
-      VALUE "ProductVersion", "0.3.4"
+      VALUE "ProductVersion", "0.4.0"
     }
   }
   BLOCK "VarFileInfo"
