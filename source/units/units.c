@@ -4418,6 +4418,8 @@ void unit_port_play_user_animation(
 	animation = TAG_BLOCK_GET_ELEMENT(&animation_graph->animations, animation_index, struct animation);
 	if (animation->type != _animation_base)
 		return;
+	if (unit->object.location.cluster_index != NONE)
+		object_activate(unit_index); /* port: match host unit_start_user_animation so idle cutscene units animate */
 	if (interpolate)
 		object_start_interpolation(unit_index, 6);
 	unit->unit.animation.state = _unit_state_user_animation;

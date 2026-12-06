@@ -33,6 +33,7 @@ where its offset falls in their combined offset space.
 #include "map_share.h"
 #include "opensauce_hs.h"
 #include "stubbs_cache.h"
+#include "mcc_loading.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -938,9 +939,11 @@ static boolean custom_edition_cache_tags_convert(
 		error(_error_silent, "custom edition: resource token table exhausted");
 		return FALSE;
 	}
+	mcc_loading_pulse();
 	/* (before the conversion, which silences sounds this build cannot play) */
 	custom_edition_sounds_decode(tag_cache, loaded_bytes, (long)COMBINED_DECODED_OFFSET,
 		COMBINED_TOKEN_BASE - COMBINED_DECODED_OFFSET);
+	mcc_loading_stage(MCC_LOADING_BITMAPS);
 	status = custom_edition_cache_convert_format(
 		tag_cache, loaded_bytes, report->identity.name, report->identity.format, &conversion);
 	if (status != _cache_file_status_ok)
@@ -1015,13 +1018,19 @@ static boolean custom_edition_cache_tags_convert(
 		return FALSE;
 	}
 
+	mcc_loading_stage(MCC_LOADING_VALIDATION);
 	if (!custom_edition_cache_tags_validate(tag_cache, report))
 		return FALSE;
 	loaded_bytes = report->tag_data_bytes + report->resource_tag_bytes;
-	return custom_edition_bitmaps_verify(tag_cache, loaded_bytes) &&
-		custom_edition_reordered_bitmaps_find(tag_cache, loaded_bytes, custom_edition_cache_globals.behaviours) &&
-		custom_edition_scripts_convert(tag_cache, loaded_bytes) &&
-		custom_edition_cache_models_convert(tag_cache, report);
+	mcc_loading_pulse();
+	if (!custom_edition_bitmaps_verify(tag_cache, loaded_bytes) ||
+		!custom_edition_reordered_bitmaps_find(tag_cache, loaded_bytes, custom_edition_cache_globals.behaviours))
+		return FALSE;
+	mcc_loading_stage(MCC_LOADING_SCENARIO);
+	if (!custom_edition_scripts_convert(tag_cache, loaded_bytes))
+		return FALSE;
+	mcc_loading_pulse();
+	return custom_edition_cache_models_convert(tag_cache, report);
 }
 
 /* Whether Custom Edition maps may run (game.custom_edition) and the map
@@ -1588,8 +1597,10 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 			continue;
 		}
 		globals->resource_maps[type] = &globals->resource_map_storage[type];
+		mcc_loading_pulse();
 	}
 
+	mcc_loading_stage(MCC_LOADING_TAGS);
 	status = custom_edition_cache_load_ex(
 		&globals->map.source,
 		globals->resource_maps,
@@ -1612,6 +1623,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	}
 	custom_edition_cache_report_log(&report);
 	opensauce_map_on_load(tag_cache, report.tag_data_bytes + report.resource_tag_bytes);
+	mcc_loading_pulse();
 	if (!custom_edition_cache_tags_convert(tag_cache, &report))
 	{
 		error(_error_silent, "custom edition: cannot run '%s'", path);

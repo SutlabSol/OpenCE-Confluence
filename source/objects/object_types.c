@@ -156,6 +156,7 @@ symbols in this file:
 
 void object_types_place_objects(
 	boolean reconnecting);
+boolean network_game_distributed_client(void); /* port: netcode */
 
 #define DECLARE_OBJECT_TYPE_LIFECYCLE(prefix) \
 	void prefix##_initialize( \
@@ -1193,6 +1194,14 @@ void object_types_place_all(
 			struct object_type_definition *definition;
 
 			if (TEST_FLAG(_object_mask_remove_on_bsp_switch, object_type))
+			{
+				continue;
+			}
+			/* port: co-op distributed clients receive networked objects from the host;
+			skipping local placement prevents duplicate cutscene units and datum index collisions */
+			if (network_game_distributed_client() && !game_engine_running() &&
+				TEST_FLAG(FLAG(_object_type_biped) | FLAG(_object_type_vehicle) |
+					FLAG(_object_type_weapon) | FLAG(_object_type_equipment), object_type))
 			{
 				continue;
 			}

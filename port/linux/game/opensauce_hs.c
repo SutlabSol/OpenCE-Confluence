@@ -28,6 +28,7 @@ and yelo scenario initialization for OpenCE Confluence.
 #include "opensauce_bsp_sets.h"
 #include "opensauce_hs.h"
 #include "opensauce_transforms.h"
+#include "spv3_coop.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -457,6 +458,31 @@ void opensauce_hs_abs_real_evaluate(
 	}
 }
 
+boolean opensauce_open_scripted_ui_widget(
+	char const *widget_name)
+{
+	long i;
+
+	if (!widget_name || !widget_name[0])
+		return FALSE;
+	for (i = 0; i < opensauce_ui_widget_count; i++)
+	{
+		if (opensauce_stricmp(opensauce_ui_widgets[i].name, widget_name) == 0 &&
+			opensauce_ui_widgets[i].tag_index != NONE)
+		{
+			return ui_widget_load_by_name_or_tag(
+				NULL,
+				opensauce_ui_widgets[i].tag_index,
+				NULL,
+				0,
+				NONE,
+				NONE,
+				NONE) != NULL;
+		}
+	}
+	return FALSE;
+}
+
 void opensauce_hs_display_scripted_ui_widget_evaluate(
 	short function_index,
 	long thread_index,
@@ -468,26 +494,11 @@ void opensauce_hs_display_scripted_ui_widget_evaluate(
 	if (args)
 	{
 		char const *widget_name = args[0].string_value;
-		long i;
 
-		if (widget_name && widget_name[0])
+		if (opensauce_open_scripted_ui_widget(widget_name) &&
+			widget_name && opensauce_stricmp(widget_name, "loadout_f") == 0)
 		{
-			for (i = 0; i < opensauce_ui_widget_count; i++)
-			{
-				if (opensauce_stricmp(opensauce_ui_widgets[i].name, widget_name) == 0 &&
-					opensauce_ui_widgets[i].tag_index != NONE)
-				{
-					ui_widget_load_by_name_or_tag(
-						NULL,
-						opensauce_ui_widgets[i].tag_index,
-						NULL,
-						0,
-						NONE,
-						NONE,
-						NONE);
-					break;
-				}
-			}
+			spv3_coop_host_note_loadout_ui_opened();
 		}
 		hs_return(thread_index, 0);
 	}

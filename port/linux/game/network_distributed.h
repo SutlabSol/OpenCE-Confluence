@@ -182,6 +182,7 @@ enum
 	_distributed_message_confluence_spv3 = 108,
 	_distributed_message_confluence_stubbs = 109,
 	_distributed_message_confluence_stubbs_request = 110,
+	_distributed_message_confluence_spv3_request = 111,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

@@ -1193,6 +1193,11 @@ void *_texture_cache_bitmap_get_hardware_format(
 {
 	void *hardware_format = NULL;
 
+	/* port: maps that leave an interface bitmap reference NONE (e.g. SPV3's
+	multiplayer HUD indicator) pass NULL here */
+	if (!bitmap)
+		return NULL;
+
 	/* port: an MCC map's textures have hardware headers of their own
 	(port/linux/game/mcc_texture_cache.c) */
 	if (mcc_cache_tags_loaded())

@@ -199,6 +199,14 @@ short hs_runtime_port_executing_script_type(
 /* port: the map's declared boolean, not a disabled initializer's default */
 short hs_runtime_port_scenario_boolean(
 	char const *name);
+/* port: read/write scenario script globals and silence incompatible solo scripts in co-op */
+long hs_runtime_port_scenario_global_get(
+	char const *name);
+void hs_runtime_port_scenario_global_set(
+	char const *name,
+	long value);
+void hs_runtime_port_sleep_script(
+	char const *script_name);
 char const *hs_runtime_get_executing_thread_name(
 	void);
 boolean hs_wake_by_name(

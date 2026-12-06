@@ -803,6 +803,7 @@ static void network_game_server_remove_players_gone_while_loading(
 /* port: the map for the next co-op round after a win
 (network_game_server_port_cooperative_won); empty when there is none */
 static char network_game_server_cooperative_next_map[sizeof(((struct network_game *)NULL)->map.name)];
+static boolean network_game_server_cooperative_auto_advance = FALSE;
 
 struct network_game_server network_game_server_memory_do_not_use_directly;
 boolean network_game_server_memory_do_not_use_directly_in_use = FALSE;
@@ -1443,6 +1444,7 @@ void network_game_server_dispose(
 
 	/* port: a won co-op round's next level belongs to this server alone */
 	network_game_server_cooperative_next_map[0] = 0;
+	network_game_server_cooperative_auto_advance = FALSE;
 
 	switch (server->state)
 	{
@@ -1607,7 +1609,9 @@ static void network_game_server_list(
 	char gametype[NUMBEROF(game->variant.human_readable_game_description) + 1];
 	/* port: MCC metadata supplies only the browser's 32-character display label. */
 	char map_title[33];
-	char const *map_label = tag_name_strip_path(game->map.name);
+	/* port: preserve spv3_maps\ and stubbs_maps\ prefixes within the 32-char browser listing field */
+	char const *map_label = ((confluence_is_spv3_map(game->map.name) || confluence_is_stubbs_map(game->map.name)) &&
+		strlen(game->map.name) <= 32) ? game->map.name : tag_name_strip_path(game->map.name);
 	wchar_t const *mcc_title = mcc_server_map_title(game->map.name);
 	boolean in_progress = state != _network_game_server_state_pregame || network_game_server_game_is_loading(server);
 	boolean open = state == _network_game_server_state_ingame ? network_game_server_accepts_late_joins(server) :
@@ -4680,6 +4684,8 @@ void network_game_server_port_cooperative_won(
 
 	if (!server)
 		return;
+	network_game_server_cooperative_auto_advance =
+		(next_map && next_map[0] && _stricmp(next_map, server->game.map.name) != 0);
 	csstrncpy(network_game_server_cooperative_next_map, next_map ? next_map : server->game.map.name,
 		sizeof(network_game_server_cooperative_next_map) - 1);
 	network_game_server_cooperative_next_map[sizeof(network_game_server_cooperative_next_map) - 1] = 0;
@@ -4715,9 +4721,20 @@ static void network_game_server_cooperative_round(
 	if (!confluence_is_spv3_map(server->game.map.name) && !confluence_is_stubbs_map(server->game.map.name))
 		map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
 	server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+	if (!server->game.map.version)
+		network_game_server_cooperative_auto_advance = FALSE;
 	main_set_multiplayer_map_name(server->game.map.name);
 	server->game.maximum_teams = 1;
 	network_game_server_cooperative_next_map[0] = 0;
+}
+
+boolean network_game_server_port_consume_cooperative_advance(
+	void)
+{
+	boolean advance = network_game_server_cooperative_auto_advance;
+
+	network_game_server_cooperative_auto_advance = FALSE;
+	return advance;
 }
 
 void network_game_server_port_set_cooperative(

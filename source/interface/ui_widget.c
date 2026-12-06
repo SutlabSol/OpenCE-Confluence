@@ -666,6 +666,7 @@ struct widget_instance;
 #include "networking/network_game_globals.h"
 #include "networking/network_server_manager.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "spv3_coop.h" /* port: port/linux/game/spv3_coop.c */
 #include "touch_postgame.h" /* port: port/linux/game/touch_postgame.c */
 #include "rasterizer/rasterizer.h"
 #include "saved games/player_profile.h"
@@ -3438,7 +3439,10 @@ static void event_handler_dispatch(
 	if (TEST_FLAG(handler->flags, _event_handler_run_scenario_script_bit) &&
 		handler->script[0])
 	{
-		if (!hs_evaluate_by_name(handler->script))
+		/* port: SPV3 Firefight co-op clients send loadout choices to host instead of running HS locally */
+		if (spv3_coop_client_handle_widget_script(handler->script))
+			close_all = TRUE;
+		else if (!hs_evaluate_by_name(handler->script))
 			error(_error_silent, "failed to run ui widget event script '%s'", handler->script);
 	}
 	if (TEST_FLAG(handler->flags, _event_handler_run_function_bit) &&
@@ -4902,13 +4906,28 @@ void network_game_reset_to_pregame_ui(
 	{
 		if (global_network_game_server_get())
 		{
-			network_game_server_pause_countdown(global_network_game_server_get(), TRUE);
-			/* port: with the PC version's menus, theirs (port/linux/game/menu_tags.c) */
-			if (!ui_widget_load_by_name_or_tag(
-				pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\connected_map_select_postgame_wrapper"),
-				NONE, NULL, NONE, NONE, NONE, NONE))
+			/* port: a co-op campaign advance opens the ready lobby with a short countdown
+			so players move into the next mission together without paused map select */
+			if (network_game_server_port_consume_cooperative_advance())
 			{
-				error(_error_silent, "failed to load map select postgame screen");
+				network_game_server_port_countdown_begin(global_network_game_server_get(), 3000);
+				if (!ui_widget_load_by_name_or_tag(
+					pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen"),
+					NONE, NULL, NONE, NONE, NONE, NONE))
+				{
+					error(_error_silent, "failed to load co-op advance pregame screen");
+				}
+			}
+			else
+			{
+				network_game_server_pause_countdown(global_network_game_server_get(), TRUE);
+				/* port: with the PC version's menus, theirs (port/linux/game/menu_tags.c) */
+				if (!ui_widget_load_by_name_or_tag(
+					pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\connected_map_select_postgame_wrapper"),
+					NONE, NULL, NONE, NONE, NONE, NONE))
+				{
+					error(_error_silent, "failed to load map select postgame screen");
+				}
 			}
 		}
 		else

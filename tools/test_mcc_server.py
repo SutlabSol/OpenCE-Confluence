@@ -132,6 +132,8 @@ static int network_game_has_free_player_slot(struct network_game *g){(void)g;ret
 static int game_modes_kind(struct variant *v,int *o){(void)v;(void)o;return 0;}
 static char player_name_character_ascii(wchar_t c){return c>=32&&c<127?(char)c:'?';}
 static char const *tag_name_strip_path(char const *p){char const *s=strrchr(p,'\\');return s?s+1:p;}
+static int confluence_is_spv3_map(char const *p){return strncmp(p,"spv3_maps\\",10)==0;}
+static int confluence_is_stubbs_map(char const *p){return strncmp(p,"stubbs_maps\\",12)==0;}
 static wchar_t const *mcc_server_map_title(char const *p){return !strncmp(p,"mcc_maps\\",9)?title:NULL;}
 static void p2p_set_game_listing(char const *n,char const *m,char const *g,int e,int k,int o,int p,int t){
     (void)n;(void)g;(void)e;(void)k;(void)o;(void)p;(void)t;

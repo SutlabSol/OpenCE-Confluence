@@ -3271,8 +3271,10 @@ static boolean players_coop_room_to_spawn(
 	while ((player = data_iterator_next(&iterator)) != NULL)
 	{
 		long since = players_coop_state.spawnable_since[DATUM_INDEX_TO_ABSOLUTE_INDEX(iterator.datum_index)];
+		/* port: SPV3 Firefight has no Pelican intro; spawn teammates 1s after controls unlock */
+		long disembark_ticks = spv3_coop_fast_spawn() ? TICKS_PER_SECOND : COOP_DISEMBARK_TICKS;
 
-		if (player_spawnable_beside(player) != NONE && since != 0 && game_time_get() + 1 - since >= COOP_DISEMBARK_TICKS)
+		if (player_spawnable_beside(player) != NONE && since != 0 && game_time_get() + 1 - since >= disembark_ticks)
 			return TRUE;
 	}
 

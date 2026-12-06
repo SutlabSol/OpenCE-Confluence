@@ -2300,6 +2300,7 @@ static void progress_bar_load_loading_texture(
 	D3DLOCKED_RECT locked_rect;
 	unsigned long *pixels;
 	FILE *file;
+	boolean loaded= FALSE;
 
 	IDirect3DDevice8_CreateTexture(global_d3d_device, 320, 240, 1, 0, D3DFMT_LIN_A8B8G8R8, 0, texture);
 	IDirect3DTexture8_LockRect(*texture, 0, &locked_rect, NULL, 0);
@@ -2321,13 +2322,42 @@ static void progress_bar_load_loading_texture(
 		{
 			image.pixels= pixels;
 			tgaLoadImageData(file, &image);
+			loaded= TRUE;
 		}
 		fclose(file);
 	}
+	/* port: procedural Halo ring fallback when maps/loading.tga is absent */
+	if (!loaded)
+	{
+		long y;
+
+		for (y= 0; y<240; y++)
+		{
+			long x;
+			double dy= (double)y - 120.0;
+
+			for (x= 0; x<320; x++)
+			{
+				double dx= (double)x - 160.0;
+				double dist= sqrt(dx*dx + dy*dy);
+				double ring= dist - 74.0;
+				unsigned long intensity= 0;
+
+				if (ring < 0.0)
+					ring= -ring;
+				if (ring < 18.0)
+				{
+					double t= 1.0 - ring/18.0;
+
+					intensity= (unsigned long)(t*t*255.0);
+				}
+				pixels[y*320 + x]= ((intensity<<9) | (intensity & ~1))<<7 | (intensity>>2);
+			}
+		}
+	}
 	/* port: no disc has loading.tga as a file (the retail default.xbe holds
 	the picture, which importing a disc writes as loading.tga:
-	port/linux/src/xiso.c); without it the texture is left as created,
-	black */
+	port/linux/src/xiso.c) */
 	IDirect3DTexture8_UnlockRect(*texture, 0);
 
 	return;

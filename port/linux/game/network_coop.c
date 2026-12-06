@@ -1308,6 +1308,33 @@ static struct
 } host_attachments[MAXIMUM_ATTACHMENTS];
 static short host_attachment_count;
 
+/* host & client: active user animations on units so late joiners and
+clients whose object arrives after the animation event still play them */
+enum
+{
+	MAXIMUM_HOST_UNIT_ANIMATIONS = 64,
+	MAXIMUM_CLIENT_UNIT_ANIMATIONS = 64,
+};
+
+static struct
+{
+	long unit_index;
+	long tag_index;
+	short animation_index;
+} host_unit_animations[MAXIMUM_HOST_UNIT_ANIMATIONS];
+static short host_unit_animation_count;
+
+static struct
+{
+	long object_index;
+	long tag_index;
+	short animation_index;
+	short frame;
+	byte interpolate;
+	long received_time;
+} client_unit_animations[MAXIMUM_CLIENT_UNIT_ANIMATIONS];
+static short client_unit_animation_count;
+
 /* host: the HUD state the scripts set that a late joiner would lack: the
 objective, and the nav points active (their kind, nav index, target, marker
 and offset as the note was given), resent by host_send_hud_state */
@@ -1813,25 +1840,134 @@ static void client_apply_nav_point(
 	}
 }
 
+static void client_remove_pending_unit_animation(
+	long object_index)
+{
+	short index;
+
+	for (index = 0; index < client_unit_animation_count; index++)
+	{
+		if (client_unit_animations[index].object_index == object_index)
+		{
+			client_unit_animations[index] = client_unit_animations[--client_unit_animation_count];
+			return;
+		}
+	}
+}
+
 static void client_apply_unit_animation(
 	struct distributed_coop_event const *event)
 {
-	if (!distributed_object_index_valid(event->object_index) || !network_objects_client_has(event->object_index) ||
-		!object_try_and_get_and_verify_type(event->object_index, _object_mask_unit))
-	{
+	struct unit_datum *unit;
+
+	if (!distributed_object_index_valid(event->object_index))
 		return;
-	}
+	client_remove_pending_unit_animation(event->object_index);
 	if (event->tag_index == NONE)
 	{
-		unit_stop_custom_animation(event->object_index);
+		if (network_objects_client_has(event->object_index) &&
+			object_try_and_get_and_verify_type(event->object_index, _object_mask_unit))
+		{
+			unit_stop_custom_animation(event->object_index);
+		}
+		return;
 	}
-	else if (distributed_graph_animation(event->tag_index, event->value))
+	if (!distributed_graph_animation(event->tag_index, event->value))
+		return;
+	if (network_objects_client_has(event->object_index) &&
+		(unit = (struct unit_datum *)object_try_and_get_and_verify_type(event->object_index, _object_mask_unit)) != NULL)
 	{
-		unit_port_play_user_animation(event->object_index, event->tag_index, event->value, event->interpolate, event->frame);
+		long diff = (long)unit->object.animation.state.frame_index - (long)event->frame;
+
+		if (diff < 0)
+			diff = -diff;
+		if (!(unit->unit.animation.state == _unit_state_user_animation &&
+			unit->object.animation.animation_graph_index == event->tag_index &&
+			unit->object.animation.state.index == event->value &&
+			diff <= 8))
+		{
+			unit_port_play_user_animation(
+				event->object_index, event->tag_index, event->value, event->interpolate, event->frame);
+		}
 		/* (a cutscene's actor, for a host whose camera never moved:
 		client_watch_cutscene) */
 		coop_presentation.cutscene_subject = event->object_index;
 		coop_presentation.cutscene_subject_set = TRUE;
+		return;
+	}
+	/* (object has not been created on this client yet; queue until it arrives) */
+	{
+		short slot;
+
+		if (client_unit_animation_count < MAXIMUM_CLIENT_UNIT_ANIMATIONS)
+		{
+			slot = client_unit_animation_count++;
+		}
+		else
+		{
+			short oldest = 0;
+			short index;
+
+			for (index = 1; index < client_unit_animation_count; index++)
+			{
+				if (client_unit_animations[index].received_time < client_unit_animations[oldest].received_time)
+					oldest = index;
+			}
+			slot = oldest;
+		}
+		client_unit_animations[slot].object_index = event->object_index;
+		client_unit_animations[slot].tag_index = event->tag_index;
+		client_unit_animations[slot].animation_index = event->value;
+		client_unit_animations[slot].frame = event->frame;
+		client_unit_animations[slot].interpolate = event->interpolate;
+		client_unit_animations[slot].received_time = game_time_get();
+	}
+}
+
+static void client_apply_pending_unit_animations(
+	void)
+{
+	short index = 0;
+	long now = game_time_get();
+
+	while (index < client_unit_animation_count)
+	{
+		long elapsed = now - client_unit_animations[index].received_time;
+		struct unit_datum *unit;
+		struct animation *animation;
+
+		if (elapsed > 120)
+		{
+			client_unit_animations[index] = client_unit_animations[--client_unit_animation_count];
+			continue;
+		}
+		if (!network_objects_client_has(client_unit_animations[index].object_index))
+		{
+			index++;
+			continue;
+		}
+		unit = (struct unit_datum *)object_try_and_get_and_verify_type(
+			client_unit_animations[index].object_index, _object_mask_unit);
+		animation = distributed_graph_animation(
+			client_unit_animations[index].tag_index, client_unit_animations[index].animation_index);
+		if (unit && animation && animation->frame_count > 0)
+		{
+			long target = (long)client_unit_animations[index].frame + (elapsed > 0 ? elapsed : 0);
+
+			if (target < 0)
+				target = 0;
+			if (target >= animation->frame_count)
+				target = animation->frame_count - 1;
+			unit_port_play_user_animation(
+				client_unit_animations[index].object_index,
+				client_unit_animations[index].tag_index,
+				client_unit_animations[index].animation_index,
+				FALSE,
+				(short)target);
+			coop_presentation.cutscene_subject = client_unit_animations[index].object_index;
+			coop_presentation.cutscene_subject_set = TRUE;
+		}
+		client_unit_animations[index] = client_unit_animations[--client_unit_animation_count];
 	}
 }
 
@@ -2066,6 +2202,7 @@ static void client_apply_event(
 		break;
 	case _coop_event_reverted:
 		client_stop_script_sounds();
+		client_unit_animation_count = 0;
 		break;
 	case _coop_event_surface_broken:
 		if (event->frame == global_structure_bsp_index)
@@ -2244,6 +2381,8 @@ void network_coop_new_game(
 	csmemset(&checkpoint_players, 0, sizeof(checkpoint_players));
 	csmemset(&players_vitality, 0, sizeof(players_vitality));
 	host_attachment_count = 0;
+	host_unit_animation_count = 0;
+	client_unit_animation_count = 0;
 	host_looping_sound_count = 0;
 	client_looping_sounds.count = 0;
 	coop_sound_sync_reset();
@@ -3015,20 +3154,79 @@ static void host_send_hud_state(
 	}
 }
 
+static void host_send_unit_animations(
+	void)
+{
+	short index = 0;
+
+	if (!host_resend.refresh)
+		return;
+	while (index < host_unit_animation_count)
+	{
+		struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(
+			host_unit_animations[index].unit_index, _object_mask_unit);
+		struct distributed_coop_event *event;
+
+		if (!unit || unit->unit.animation.state != _unit_state_user_animation ||
+			unit->object.animation.animation_graph_index != host_unit_animations[index].tag_index ||
+			unit->object.animation.state.index != host_unit_animations[index].animation_index)
+		{
+			host_unit_animations[index] = host_unit_animations[--host_unit_animation_count];
+			continue;
+		}
+		event = event_new(_coop_event_unit_animation);
+		if (event)
+		{
+			event->object_index = host_unit_animations[index].unit_index;
+			event->tag_index = host_unit_animations[index].tag_index;
+			event->value = host_unit_animations[index].animation_index;
+			event->frame = unit->object.animation.state.frame_index;
+			event->interpolate = FALSE;
+		}
+		index++;
+	}
+}
+
 void network_coop_note_unit_animation(
 	long unit_index,
 	long animation_graph_index,
 	short animation_index,
 	boolean interpolate)
 {
-	struct distributed_coop_event *event = event_new(_coop_event_unit_animation);
+	struct distributed_coop_event *event;
+	short index;
 
-	if (!event)
+	if (!coop_host())
 		return;
-	event->object_index = unit_index;
-	event->tag_index = animation_graph_index;
-	event->value = animation_index;
-	event->interpolate = (byte)interpolate;
+	event = event_new(_coop_event_unit_animation);
+	if (event)
+	{
+		event->object_index = unit_index;
+		event->tag_index = animation_graph_index;
+		event->value = animation_index;
+		event->interpolate = (byte)interpolate;
+	}
+	for (index = 0; index < host_unit_animation_count; index++)
+	{
+		if (host_unit_animations[index].unit_index == unit_index)
+			break;
+	}
+	if (animation_graph_index == NONE)
+	{
+		if (index < host_unit_animation_count)
+			host_unit_animations[index] = host_unit_animations[--host_unit_animation_count];
+		return;
+	}
+	if (index == host_unit_animation_count)
+	{
+		if (host_unit_animation_count < MAXIMUM_HOST_UNIT_ANIMATIONS)
+			index = host_unit_animation_count++;
+		else
+			index = 0;
+	}
+	host_unit_animations[index].unit_index = unit_index;
+	host_unit_animations[index].tag_index = animation_graph_index;
+	host_unit_animations[index].animation_index = animation_index;
 }
 
 void network_coop_note_unit_open(
@@ -3403,6 +3601,7 @@ void network_coop_reverted(
 		hs_runtime_port_shift_sleep_times(ticks);
 	}
 	/* (the dropships' riders kept are of the game state reverted from) */
+	host_unit_animation_count = 0;
 	coop_enemies_reset();
 	network_distributed_reverted();
 	error(_error_silent, "co-op: reverted %ld ticks, clock kept at %ld", ticks, now);
@@ -3462,6 +3661,7 @@ void network_coop_host_tick(
 	host_send_looping_sounds();
 	host_send_hud_state();
 	host_send_broken_surfaces();
+	host_send_unit_animations();
 	host_send_events();
 	spv3_coop_host_tick();
 }
@@ -3474,6 +3674,7 @@ void network_coop_client_tick(
 	if (!coop_client())
 		return;
 	client_play_presentation();
+	client_apply_pending_unit_animations();
 	players_vitality_keep();
 	if (game_time_get() - coop_presentation.heard_time > PRESENTATION_SILENCE_TICKS)
 	{

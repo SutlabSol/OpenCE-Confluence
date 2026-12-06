@@ -3463,6 +3463,9 @@ void network_objects_set_seat(
 {
 	struct unit_datum *unit = (struct unit_datum *)object_try_and_get_and_verify_type(unit_index, _object_mask_unit);
 	long occupant_index = NONE;
+	long saved_graph = NONE;
+	short saved_anim = NONE;
+	short saved_frame = 0;
 
 	if (!unit)
 		return;
@@ -3510,6 +3513,12 @@ void network_objects_set_seat(
 			}
 		}
 	}
+	if (unit->unit.animation.state == _unit_state_user_animation)
+	{
+		saved_graph = unit->object.animation.animation_graph_index;
+		saved_anim = unit->object.animation.state.index;
+		saved_frame = unit->object.animation.state.frame_index;
+	}
 	if (unit->object.parent_object_index != NONE && unit->unit.parent_seat_index != NONE)
 		unit_exit_seat_end(unit_index);
 	if (vehicle_index == NONE || unit->object.parent_object_index != NONE)
@@ -3519,6 +3528,8 @@ void network_objects_set_seat(
 	if (occupant_index != NONE && occupant_index != unit_index)
 		unit_exit_seat_end(occupant_index);
 	unit_enter_seat(unit_index, vehicle_index, seat_index);
+	if (saved_graph != NONE && saved_anim != NONE)
+		unit_port_play_user_animation(unit_index, saved_graph, saved_anim, FALSE, saved_frame);
 }
 
 /* the vehicles its own players drive, to the host, with this tick (which

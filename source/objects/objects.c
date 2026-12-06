@@ -4780,8 +4780,14 @@ void objects_update(
 			{
 				if (TEST_FLAG(object_header->flags, _object_header_active_bit))
 				{
-					match_assert("c:\\halo\\SOURCE\\objects\\objects.c", 369, object_header->cluster_index!=NONE);
-					if (!BIT_VECTOR_TEST_FLAG(active_cluster_bits, object_header->cluster_index))
+					/* port: a networked client can briefly hold an active object outside its loaded
+					BSP (e.g. during late join before switching to the host's BSP); deactivate cleanly
+					instead of asserting or reading active_cluster_bits[-1] out of bounds */
+					if (object_header->cluster_index == NONE)
+					{
+						object_deactivate(i);
+					}
+					else if (!BIT_VECTOR_TEST_FLAG(active_cluster_bits, object_header->cluster_index))
 					{
 						if (TEST_FLAG(object_header->datum->object.flags, _object_deleted_when_deactivated_bit))
 						{

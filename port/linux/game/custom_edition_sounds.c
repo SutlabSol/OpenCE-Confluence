@@ -30,6 +30,7 @@ the channels (port/linux/src/dsound_sdl.c decodes it).
 #include "sound/sound_definitions.h"
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
+#include "mcc_loading.h"
 
 #define STB_VORBIS_HEADER_ONLY
 #include "../../third_party/stb_vorbis/stb_vorbis.c"
@@ -569,11 +570,17 @@ boolean custom_edition_sounds_decode(
 	unsigned long decoded_limit)
 {
 	struct sound_definition *sound;
+	int32_t count_index = NONE;
 	int32_t tag_index = NONE;
 	long converted_count = 0;
 	long failed_count = 0;
+	unsigned long total_sounds = 0;
+	unsigned long done_sounds = 0;
 
 	custom_edition_sounds_globals.decoded_limit = decoded_limit;
+	mcc_loading_stage(MCC_LOADING_AUDIO);
+	while (custom_edition_cache_tag_next(tag_cache, loaded_bytes, SOUND_DEFINITION_TAG, sizeof(*sound), &count_index) != NULL)
+		total_sounds++;
 	while ((sound = custom_edition_cache_tag_next(tag_cache, loaded_bytes, SOUND_DEFINITION_TAG, sizeof(*sound), &tag_index)) != NULL)
 	{
 		boolean converted = TRUE;
@@ -604,6 +611,7 @@ boolean custom_edition_sounds_decode(
 				{
 					converted = FALSE;
 				}
+				mcc_loading_pulse();
 			}
 		}
 		if (any || sound->compression != SOUND_COMPRESSION_XBOX_ADPCM)
@@ -620,6 +628,8 @@ boolean custom_edition_sounds_decode(
 			sound->pitch_ranges.count = 0;
 			failed_count++;
 		}
+		done_sounds++;
+		mcc_loading_update(MCC_LOADING_AUDIO, done_sounds, total_sounds);
 	}
 	if (converted_count || failed_count)
 	{

@@ -53,6 +53,9 @@ void opensauce_map_on_load(
 void opensauce_map_dispose(
 	void);
 
+boolean opensauce_open_scripted_ui_widget(
+	char const *widget_name);
+
 void opensauce_hs_abs_real_evaluate(short function_index, long thread_index, boolean initialize);
 void opensauce_hs_display_scripted_ui_widget_evaluate(short function_index, long thread_index, boolean initialize);
 void opensauce_hs_object_data_get_real_evaluate(short function_index, long thread_index, boolean initialize);

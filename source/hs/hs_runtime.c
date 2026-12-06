@@ -1050,6 +1050,71 @@ short hs_runtime_port_scenario_boolean(
 	return (boolean)hs_global_evaluate(designator)!=FALSE;
 }
 
+/* port: read a scenario global by name (returns NONE if missing or external) */
+long hs_runtime_port_scenario_global_get(
+	char const *name)
+{
+	short designator;
+
+	if (!hs_runtime_globals.initialized || !name || !name[0])
+		return NONE;
+	designator = hs_find_global_by_name(name);
+	if (designator==NONE || ((word)designator & 0x8000))
+		return NONE;
+
+	return hs_global_evaluate(designator);
+}
+
+/* port: update a scenario global by name */
+void hs_runtime_port_scenario_global_set(
+	char const *name,
+	long value)
+{
+	short designator;
+	long global_index;
+	struct hs_global_datum *global;
+
+	if (!hs_runtime_globals.initialized || !hs_global_data || !hs_global_data->valid || !name || !name[0])
+		return;
+	designator = hs_find_global_by_name(name);
+	if (designator==NONE || ((word)designator & 0x8000))
+		return;
+	global_index = HS_GLOBAL_DESIGNATOR_TO_INDEX(designator) + hs_external_global_count;
+	global = datum_try_and_get(hs_global_data, global_index);
+	if (global)
+	{
+		global->value = value;
+		hs_global_reconcile_write((word)designator);
+	}
+}
+
+/* port: suspend a scenario script thread indefinitely (used when co-op overrides solo respawn scripts) */
+void hs_runtime_port_sleep_script(
+	char const *script_name)
+{
+	short script_index;
+	long thread_index;
+
+	if (!hs_runtime_globals.initialized || !hs_thread_data || !hs_thread_data->valid || !script_name || !script_name[0])
+		return;
+	script_index = hs_find_script_by_name(script_name);
+	if (script_index==NONE)
+		return;
+	for (thread_index = data_next_index(hs_thread_data, NONE);
+		thread_index!=NONE;
+		thread_index = data_next_index(hs_thread_data, thread_index))
+	{
+		struct hs_thread_datum *thread = hs_thread_get(thread_index);
+
+		if (thread->type==_hs_thread_type_script && thread->script_index==script_index)
+		{
+			mcc_hs_release_thread(thread_index);
+			thread->stack = (struct hs_stack_frame *)thread->stack_data;
+			thread->sleep_until = NONE;
+		}
+	}
+}
+
 char const *hs_runtime_get_executing_thread_name(
 	void)
 {

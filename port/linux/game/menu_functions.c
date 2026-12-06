@@ -6162,11 +6162,56 @@ static byte advertised_game_kind(struct advertised_game *game)
 	return network_game_client_advertised_game_kind(global_network_game_client_get(), game);
 }
 
+/* resolves a bare SPV3/Stubbs map name sent in a browser listing or query
+using either its advertised network version or the active mode */
+static char const *browser_resolve_confluence_map(
+	char const *map,
+	unsigned short network_version,
+	char *resolved,
+	size_t size)
+{
+	enum confluence_mode mode;
+
+	if (!map || !map[0] || strchr(map, '\\') || strchr(map, '/'))
+		return map;
+	if (network_version == CONFLUENCE_NET_VERSION_SPV3)
+	{
+		snprintf(resolved, size, SPV3_LEVEL_NAME_PREFIX "%s", map);
+		return resolved;
+	}
+	if (network_version == CONFLUENCE_NET_VERSION_STUBBS)
+	{
+		snprintf(resolved, size, STUBBS_LEVEL_NAME_PREFIX "%s", map);
+		return resolved;
+	}
+	if (network_version == 0)
+	{
+		mode = confluence_active_mode();
+		if (mode == _confluence_mode_spv3)
+		{
+			snprintf(resolved, size, SPV3_LEVEL_NAME_PREFIX "%s", map);
+			if (confluence_maps_find_display_index(resolved) != NONE ||
+				custom_edition_map_file_present(resolved))
+				return resolved;
+		}
+		else if (mode == _confluence_mode_stubbs)
+		{
+			snprintf(resolved, size, STUBBS_LEVEL_NAME_PREFIX "%s", map);
+			if (confluence_maps_find_display_index(resolved) != NONE ||
+				custom_edition_map_file_present(resolved))
+				return resolved;
+		}
+	}
+	return map;
+}
+
 /* a map's name as the menus show it (a campaign level's too, hosted as
 network co-op; its scenario's name, if not one of theirs), from its
 scenario's path or name */
 static void map_display_name(char const *map_name, wchar_t *text)
 {
+	char resolved_buf[128];
+	char const *resolved;
 	char const *const *names;
 	short index;
 	short count = xbox_multiplayer_map_count(ui_widget_port_multiplayer_maps(&names, NULL));
@@ -6187,9 +6232,10 @@ static void map_display_name(char const *map_name, wchar_t *text)
 		return;
 	}
 
-	if (confluence_is_spv3_map(map_name) || confluence_is_stubbs_map(map_name))
+	resolved = browser_resolve_confluence_map(map_name, 0, resolved_buf, sizeof(resolved_buf));
+	if (confluence_is_spv3_map(resolved) || confluence_is_stubbs_map(resolved))
 	{
-		short di = confluence_maps_find_display_index(map_name);
+		short di = confluence_maps_find_display_index(resolved);
 		wchar_t const *name = di != NONE ? confluence_maps_name(di) : NULL;
 
 		if (name)
@@ -6556,12 +6602,16 @@ static short lobby_browser_valid_games(struct p2p_listing *games, short count)
 
 	for (read = 0; read < count; read++)
 	{
+		char resolved_buf[128];
+		char const *resolved_map;
 		wchar_t name[P2P_LISTING_NAME_SIZE + 1];
 		short index;
 
 		if (!confluence_browser_allows_version(games[read].network_version))
 			continue;
-		if (games[read].map[0] && confluence_mode_for_map(games[read].map) != active)
+		resolved_map = browser_resolve_confluence_map(
+			games[read].map, games[read].network_version, resolved_buf, sizeof(resolved_buf));
+		if (games[read].map[0] && confluence_mode_for_map(resolved_map) != active)
 			continue;
 		text_to_wide(games[read].name, name, NUMBEROF(name));
 		if (!player_name_clean(name, NUMBEROF(name)))
@@ -6582,12 +6632,15 @@ Edition map it has not can be downloaded as it joins, if map downloads are
 on (its host shares it, as hosts do unless they turned it off) */
 static int lobby_browser_map_state(char const *map)
 {
+	char resolved_buf[128];
+	char const *resolved;
 	char const *const *names;
 	short index;
 	short count;
 
-	if (confluence_is_spv3_map(map) || confluence_is_stubbs_map(map))
-		return custom_edition_map_file_present(map) ? P2P_LOBBY_MAP_INSTALLED : P2P_LOBBY_MAP_MISSING;
+	resolved = browser_resolve_confluence_map(map, 0, resolved_buf, sizeof(resolved_buf));
+	if (confluence_is_spv3_map(resolved) || confluence_is_stubbs_map(resolved))
+		return custom_edition_map_file_present(resolved) ? P2P_LOBBY_MAP_INSTALLED : P2P_LOBBY_MAP_MISSING;
 	if (custom_edition_level_name(map))
 	{
 		if (custom_edition_maps_display_index(map) != NONE)
